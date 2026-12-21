@@ -23,10 +23,21 @@ export interface GlobalSettings {
     musicSignUrl: string;
     /** Video upload connections, 1–4. Omitted by older callers means one. */
     videoUploadConcurrency?: number;
+    /**
+     * KiraAI compatibility: expand nested merged-forward cards inside
+     * `get_forward_msg` node messages into indented text lines instead of
+     * leaving an opaque `forward` segment. Default off (structured segments).
+     */
+    flattenNestedForward?: boolean;
 }
 
 export function defaultGlobalSettings(): GlobalSettings {
-    return { rkey: { fallbackServers: [] }, musicSignUrl: '', videoUploadConcurrency: 1 };
+    return {
+        rkey: { fallbackServers: [] },
+        musicSignUrl: '',
+        videoUploadConcurrency: 1,
+        flattenNestedForward: false,
+    };
 }
 
 /** Keep only well-formed, deduped http(s) URLs (must parse + have a host). */
@@ -93,6 +104,10 @@ export function normalizeGlobalSettings(value: unknown): GlobalSettings {
         out.videoUploadConcurrency = validateUploadConcurrency(value.videoUploadConcurrency);
     }
 
+    if (typeof value.flattenNestedForward === 'boolean') {
+        out.flattenNestedForward = value.flattenNestedForward;
+    }
+
     return out;
 }
 
@@ -142,6 +157,10 @@ export function saveGlobalSettings(incoming: unknown): GlobalSettings {
             const v = incoming.musicSignUrl.trim();
             merged.musicSignUrl = v && isHttpUrl(v) ? v : '';
         }
+
+        if ('flattenNestedForward' in incoming) {
+            merged.flattenNestedForward = incoming.flattenNestedForward === true;
+        }
     }
 
     fs.mkdirSync(CONFIG_DIR, { recursive: true });
@@ -156,6 +175,7 @@ function toJson(settings: GlobalSettings): JsonObject {
         rkey: { fallbackServers: settings.rkey.fallbackServers },
         musicSignUrl: settings.musicSignUrl,
         videoUploadConcurrency: settings.videoUploadConcurrency ?? 1,
+        flattenNestedForward: settings.flattenNestedForward === true,
     };
 }
 

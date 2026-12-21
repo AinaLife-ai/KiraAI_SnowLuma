@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownSelect } from '@/components/ui/dropdown-select';
 import { Label } from '@/components/ui/label';
+import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { useActionFeedback } from '@/contexts/ActionFeedbackContext';
 import { useApi } from '@/lib/api';
 import { useFlashMessage } from '@/hooks/use-flash-message';
@@ -241,6 +242,25 @@ export function GlobalConfigPanel() {
                     />
                     <p className="text-xs leading-relaxed text-muted-foreground">
                         对所有账号的下一次视频上传生效。小视频仍使用单连接；多路上传的提速效果取决于网络和服务器，遇到拥塞时会降低并发。
+                    </p>
+                </div>
+
+                {/* nested forward flatten (KiraAI compatibility) */}
+                <div className="flex flex-col gap-3 rounded-xl border bg-card/40 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                        <Label>展开嵌套合并转发</Label>
+                        <ToggleSwitch
+                            ariaLabel="展开嵌套合并转发"
+                            value={config.flattenNestedForward === true}
+                            onChange={(v) => commit({ ...config, flattenNestedForward: v })}
+                        />
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                        开启后 <code className="font-mono">get_forward_msg</code>{' '}
+                        节点里的嵌套合并转发会直接展开为缩进文本行（KiraAI
+                        等纯文本客户端可直接阅读）；关闭（默认）则保持结构化{' '}
+                        <code className="font-mono">forward</code>{' '}
+                        段，由客户端自行再取。立即对所有账号生效。
                     </p>
                 </div>
 

@@ -191,6 +191,8 @@ export interface GlobalSettings {
     /** Music-card signing service URL. Empty = built-in default. */
     musicSignUrl: string;
     videoUploadConcurrency?: number;
+    /** Expand nested merged-forward cards inside get_forward_msg. Default off. */
+    flattenNestedForward?: boolean;
 }
 
 // ─── Notifications (account up/down webhooks) ───────────────────────────────

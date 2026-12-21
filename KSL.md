@@ -36,9 +36,11 @@
 1. **回复段 content 预览**：`reply` 段在保留 `id` 的同时附带 `content`（引用消息的短预览：
    文本取原文，图片/语音/视频/文件/聊天记录/表情转占位符，超 10 字截成 `前5……后5`）——
    KiraAI 只需 `id`，但其它客户端可借此展示引用内容。
-2. **嵌套合并转发**：`get_forward_msg` 可选展开嵌套卡片（`FLATTEN_NESTED_FORWARD` 开关，
-   默认关，行为与上游一致）：把嵌套节点展开为缩进文本行（`┌─嵌套转发#N` … `└─嵌套转发#N结束`），
-   媒体保持就近输出、深度上限 4、循环引用保护。
+2. **嵌套合并转发**：`get_forward_msg` 可选展开嵌套卡片 —— **WebUI → 设置 → 全局配置 →
+   「展开嵌套合并转发」**（`config/snowluma.json` 的 `flattenNestedForward`，默认 `false`，
+   对所有账号立即生效）。开启后把嵌套节点展开为缩进文本行（`┌─嵌套转发#N` … `└─嵌套转发#N结束`），
+   媒体保持就近输出、深度上限 4、循环引用保护；关闭时保持结构化 `forward` 段
+   （S/Z 等插件的 `read_forward` 会按 `data.id` 自动下钻，已实测正常）。
 3. **合并转发内层文件哈希**：`file` 元素转换时记录 `file_id → file_hash`
    （`ctx.fileHashSink`，实例内 4096 条 LRU），`lookupFileHash` 暴露给动作上下文；
    `downloadUpdate` 的合并转发解压/压缩改用异步 zlib（不再阻塞事件循环）；内层 piggyback

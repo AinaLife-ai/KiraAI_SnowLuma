@@ -30,11 +30,13 @@ describe('global-config (config/snowluma.json)', () => {
             rkey: { fallbackServers: [] },
             musicSignUrl: '',
             videoUploadConcurrency: 1,
+            flattenNestedForward: false,
         });
         expect(loadGlobalSettings()).toEqual({
             rkey: { fallbackServers: [] },
             musicSignUrl: '',
             videoUploadConcurrency: 1,
+            flattenNestedForward: false,
         });
     });
 
@@ -61,11 +63,13 @@ describe('global-config (config/snowluma.json)', () => {
             rkey: { fallbackServers: [] },
             musicSignUrl: '',
             videoUploadConcurrency: 1,
+            flattenNestedForward: false,
         });
         expect(normalizeGlobalSettings(null)).toEqual({
             rkey: { fallbackServers: [] },
             musicSignUrl: '',
             videoUploadConcurrency: 1,
+            flattenNestedForward: false,
         });
     });
 
@@ -82,6 +86,7 @@ describe('global-config (config/snowluma.json)', () => {
             rkey: { fallbackServers: ['https://r.example/rkey'] },
             musicSignUrl: '',
             videoUploadConcurrency: 1,
+            flattenNestedForward: false,
         });
 
         expect(loadGlobalSettings().rkey.fallbackServers).toEqual(['https://r.example/rkey']);
@@ -203,6 +208,23 @@ describe('global-config (config/snowluma.json)', () => {
         });
     });
 
+    it('persists flattenNestedForward and only accepts booleans', () => {
+        expect(normalizeGlobalSettings({ flattenNestedForward: 'yes' }).flattenNestedForward).toBe(
+            false,
+        );
+        saveGlobalSettings({ flattenNestedForward: true });
+        expect(loadGlobalSettings().flattenNestedForward).toBe(true);
+        const onDisk = JSON.parse(
+            fs.readFileSync(path.join(tempDir, 'config', 'snowluma.json'), 'utf8'),
+        );
+        expect(onDisk.flattenNestedForward).toBe(true);
+        // A later partial save keeps the flag (section merge).
+        saveGlobalSettings({ musicSignUrl: '' });
+        expect(loadGlobalSettings().flattenNestedForward).toBe(true);
+        saveGlobalSettings({ flattenNestedForward: false });
+        expect(loadGlobalSettings().flattenNestedForward).toBe(false);
+    });
+
     it('falls back to defaults when the file is corrupt', () => {
         fs.mkdirSync(path.join(tempDir, 'config'), { recursive: true });
         fs.writeFileSync(path.join(tempDir, 'config', 'snowluma.json'), '{ not json', 'utf8');
@@ -210,6 +232,7 @@ describe('global-config (config/snowluma.json)', () => {
             rkey: { fallbackServers: [] },
             musicSignUrl: '',
             videoUploadConcurrency: 1,
+            flattenNestedForward: false,
         });
     });
 });

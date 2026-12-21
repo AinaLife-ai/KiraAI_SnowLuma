@@ -174,6 +174,7 @@ export class OneBotInstance {
             converterCtx: this.converterCtx,
             config,
             musicSignUrl: globalSettings.musicSignUrl,
+            flattenNestedForward: globalSettings.flattenNestedForward === true,
             getUptimeMs: () => Math.max(0, Date.now() - this.startedAt),
             cacheMessageMeta: async (messageId, meta) =>
                 await this.cacheMessageMeta(messageId, meta),
@@ -282,6 +283,7 @@ export class OneBotInstance {
     applyGlobalSettings(globalSettings: GlobalSettings): void {
         this.rkeyCache.setFallbackServers(globalSettings.rkey.fallbackServers);
         this.ctx.musicSignUrl = globalSettings.musicSignUrl;
+        this.ctx.flattenNestedForward = globalSettings.flattenNestedForward === true;
     }
 
     /** Drop listeners and sockets without waiting for shutdown to finish.

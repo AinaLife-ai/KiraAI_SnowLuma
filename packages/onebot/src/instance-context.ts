@@ -59,6 +59,8 @@ export interface OneBotInstanceContext {
     converterCtx: ConverterContext;
     config: OneBotConfig;
     musicSignUrl?: string;
+    /** Expand nested merged-forward cards inside `get_forward_msg` (global setting). */
+    flattenNestedForward?: boolean;
     getUptimeMs(): number;
     cacheMessageMeta(messageId: number, meta: MessageMeta): void | Promise<void>;
     /** Hash remembered for a file id while converting file segments. */

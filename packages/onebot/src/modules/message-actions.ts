@@ -2005,14 +2005,6 @@ async function enrichForForward(
     return element;
 }
 
-/**
- * KiraAI compatibility switch (ported from the KiraAI SnowLuma 1.14.20 fork):
- * when true, nested merged-forward cards inside forward nodes are expanded
- * into indented text lines (see ./forward-flatten). Off by default so the
- * message keeps its structured `forward` segments.
- */
-const FLATTEN_NESTED_FORWARD = false;
-
 export async function getForwardMessage(
     ref: OneBotInstanceContext,
     resId: string,
@@ -2036,11 +2028,15 @@ export async function getForwardMessage(
             sessionId,
             { includeReplyContent: true },
         );
-        // KiraAI (and other plain-text consumers) cannot resolve a nested
-        // forward id on its own; optionally expand it in place.
-        const segments = FLATTEN_NESTED_FORWARD
-            ? await flattenForwardSegments(ref, nodeSegments, 0, { seen: new Set([resId]) })
-            : nodeSegments;
+        // KiraAI compatibility (global setting `flattenNestedForward`, default
+        // off): expand nested merged-forward cards in place into indented text
+        // lines so plain-text consumers can read them without another fetch.
+        const segments =
+            ref.flattenNestedForward === true
+                ? await flattenForwardSegments(ref, nodeSegments, 0, {
+                      seen: new Set([resId]),
+                  })
+                : nodeSegments;
 
         const sender: JsonObject = {
             user_id: node.userUin,
