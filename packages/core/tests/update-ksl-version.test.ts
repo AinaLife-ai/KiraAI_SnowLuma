@@ -5,6 +5,7 @@ import {
     kslVersionLabel,
     parseKslVersion,
 } from '../src/update/ksl-version';
+import { manifestVersion } from '../src/update/files';
 
 vi.mock('@snowluma/common/version', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@snowluma/common/version')>()),
@@ -53,3 +54,16 @@ describe('KSL release versions', () => {
         expect(kslVersionLabel(parseKslVersion('2.4.2')!)).toBe('2.4.2');
     });
 });
+
+describe('release manifest version string', () => {
+    const mk = (version: string, ksl?: number) =>
+        manifestVersion({ version, ...(ksl === undefined ? {} : { ksl }), target: 'linux-x64', entries: [] });
+
+    it('combines base + ksl for old-style manifests and keeps composed ones verbatim', () => {
+        expect(mk('2.4.2', 2)).toBe('2.4.2-ksl.2');
+        expect(mk('2.4.2')).toBe('2.4.2');
+        expect(mk('2.4.2-ksl.3', 3)).toBe('2.4.2-ksl.3');
+        expect(mk('2.4.2-ksl.3')).toBe('2.4.2-ksl.3');
+    });
+});
+
