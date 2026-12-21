@@ -6,7 +6,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { unzipSync } from 'fflate';
 import { x as extractTar } from 'tar';
-import { isRuntimeEntry, readManifest } from './files';
+import { isRuntimeEntry, manifestVersion, readManifest } from './files';
 import { KSL_REPO } from '@snowluma/common/version';
 import { assetName, fetchRelease } from './release';
 export { assetName } from './release';
@@ -231,7 +231,10 @@ export async function downloadUpdate(
 
     const manifest = await readManifest(payload);
 
-    if (manifest.version !== version || manifest.target !== target) {
+    // KSL releases keep the base version in `version` and carry the fork
+    // number in `ksl`; compare the composed string (`2.4.2-ksl.2`) so both
+    // upstream-style and KSL releases validate the same way.
+    if (manifestVersion(manifest) !== version || manifest.target !== target) {
         throw new Error('更新包版本或平台不匹配');
     }
 }

@@ -228,6 +228,56 @@ describe('release downloads', () => {
         expect(archivePath('./native/binding.node')).toBe('native/binding.node');
     });
 
+    it('accepts a KSL release: manifest carries ksl next to the base version', async () => {
+        const manifest = await releaseFixture(path.join(root, 'source'), '2.0.0', 'win32-x64');
+        const kslManifest = { ...manifest, ksl: 2 };
+        const bytes = zipSync({
+            'release.json': new TextEncoder().encode(JSON.stringify(kslManifest)),
+        });
+        const name = assetName('2.0.0-ksl.2', 'win32-x64');
+        const url = `https://github.com/${KSL_REPO}/releases/download/v2.0.0-ksl.2/${name}`;
+        const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+        const fetchMock = vi.fn(async (input: string | URL | Request) => {
+            if (String(input).startsWith('https://api.github.com/')) {
+                return Response.json({ assets: [{ name, size: bytes.length, digest }] });
+            }
+
+            expect(input).toBe(url);
+            return new Response(new Uint8Array(bytes));
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        await expect(downloadUpdate(root, '2.0.0-ksl.2', 'win32-x64')).resolves.toBeUndefined();
+        const downloaded = await readManifest(path.join(root, 'payload'));
+        expect(downloaded.version).toBe('2.0.0');
+        expect(downloaded.ksl).toBe(2);
+    });
+
+    it('still rejects a KSL download whose ksl number does not match the request', async () => {
+        const manifest = await releaseFixture(path.join(root, 'source'), '2.0.0', 'win32-x64');
+        const kslManifest = { ...manifest, ksl: 3 };
+        const bytes = zipSync({
+            'release.json': new TextEncoder().encode(JSON.stringify(kslManifest)),
+        });
+        const name = assetName('2.0.0-ksl.2', 'win32-x64');
+        const url = `https://github.com/${KSL_REPO}/releases/download/v2.0.0-ksl.2/${name}`;
+        const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: string | URL | Request) => {
+                if (String(input).startsWith('https://api.github.com/')) {
+                    return Response.json({ assets: [{ name, size: bytes.length, digest }] });
+                }
+
+                expect(input).toBe(url);
+                return new Response(new Uint8Array(bytes));
+            }),
+        );
+        await expect(downloadUpdate(root, '2.0.0-ksl.2', 'win32-x64')).rejects.toThrow(
+            '版本或平台不匹配',
+        );
+    });
+
     it.each([
         ['1.0.0', 'win32-x64'],
         ['2.0.0', 'linux-x64'],

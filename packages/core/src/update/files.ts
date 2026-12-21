@@ -68,6 +68,20 @@ function entryList(value: unknown): value is string[] {
     );
 }
 
+/** Wire/display version string of a manifest: `2.4.2-ksl.2`, or plain `2.4.2`. */
+export function manifestVersion(manifest: ReleaseManifest): string {
+    // Release manifests from ksl.3 on already carry the composed version
+    // (`2.4.2-ksl.3`); older KSL manifests kept the bare base version and put
+    // the fork number in `ksl` — accept both without doubling the suffix.
+    if (/-ksl\.\d+$/.test(manifest.version)) {
+        return manifest.version;
+    }
+
+    return manifest.ksl && manifest.ksl > 0
+        ? `${manifest.version}-ksl.${manifest.ksl}`
+        : manifest.version;
+}
+
 export async function exists(file: string): Promise<boolean> {
     try {
         await lstat(file);
@@ -282,5 +296,5 @@ export async function applyPendingUpdate(root: string): Promise<string | null> {
     }
 
     await rm(directory, { recursive: true });
-    return next.ksl && next.ksl > 0 ? `${next.version}-ksl.${next.ksl}` : next.version;
+    return manifestVersion(next);
 }

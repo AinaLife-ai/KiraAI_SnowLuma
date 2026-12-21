@@ -58,6 +58,17 @@ KSL 2.4.2 已内置 **NapCat 兼容的分块流式上传** `upload_file_stream`�
   起改为**分片解码直写磁盘**（降低峰值内存）；WS 单连接事件背压阈值由 16 MiB 提升到 64 MiB
   （环境变量 `SNOWLUMA_WS_MAX_BUFFERED_BYTES` 可调），避免正常大数据突发误杀连接。
 
+## ksl.3（基于上游 v2.4.2）
+
+1. **修复「更新包版本或平台不匹配」（ksl.1/ksl.2 无法一键升到新版本）**：`
+download.ts` 用 `manifest.version !== version` 比对，但 KSL 发布包 `release.json` 的 `version`
+只写基座 `2.4.2`（fork 序号在 `ksl` 字段）→ 与检查更新给出的 `2.4.2-ksl.N` 永不相等。
+现在统一用 `manifestVersion()`（`version` + `ksl` → `2.4.2-ksl.3`，已是组合串则原样）。
+2. **发布包清单版本改为组合串**：`release.json` 与 `dist/package.json` 的 `version` 写
+`APP_RELEASE_VERSION`（`2.4.2-ksl.3`）—— 这样 **仍在 ksl.1 / ksl.2 的旧校验代码**
+（`manifest.version === version`）也能通过校验，直接一键更新到 ksl.3。
+3. 更新状态里 ready 的版本号也用组合串显示。
+
 ## ksl.2（基于上游 v2.4.2）
 
 1. **更新检查更及时**：服务端缓存 6h → 10min；前端轮询 6h → 10min（隐藏暂停 / 可见立即刷新）。

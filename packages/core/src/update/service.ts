@@ -5,7 +5,7 @@ import { createLogger } from '@snowluma/common/logger';
 import { parseVersion } from '@snowluma/common/semver';
 import { downloadUpdate } from './download';
 import { compareKslVersions, parseKslVersion } from './ksl-version';
-import { exists, MANIFEST_FILE, readManifest, updateDirectory } from './files';
+import { exists, MANIFEST_FILE, manifestVersion, readManifest, updateDirectory } from './files';
 
 const log = createLogger('Update');
 
@@ -38,7 +38,7 @@ export async function createUpdateService(
         staging = await updateDirectory(root);
         const pending = path.join(staging, 'pending', 'payload');
         state = (await exists(pending))
-            ? { phase: 'ready', version: (await readManifest(pending)).version }
+            ? { phase: 'ready', version: manifestVersion(await readManifest(pending)) }
             : { phase: 'idle' };
     }
 
