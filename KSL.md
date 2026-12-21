@@ -25,12 +25,45 @@
 ## 一键更新（检测更新 → 下载 → 重启生效）
 
 - 更新源默认指向本仓库的 Releases（`znq19/KiraAI_SnowLuma`），比较规则见上；镜像列表沿用上游。
-- WebUI → 设置 → 软件更新：可看到「当前 v2.4.2 · KSL 1 → 最新 v2.4.2 · KSL 2」，
+- WebUI → 设置 → 关于 →「检查更新」：可看到「当前 v2.4.2 · KSL 1 → 最新 v2.4.2-ksl.2」，
   点击即可下载（校验 sha256、路径白名单、原子替换，失败自动回滚），完成后「重启并更新」。
+- 检查时机（对齐 KiraAI 的「打开页面就查」）：打开 WebUI 立即检查；之后每 **10 分钟** 轮询一次
+  （页面隐藏时暂停，切回页面立即刷新）；服务端结果缓存 10 分钟（手动「重新检查」强制刷新）。
+  发现在新版本 → 左侧栏底部「有新版本可用 v… 点击查看」。
 - 重启走上游的 supervisor 流程（`RESTART_EXIT_CODE=75` 退出 → 父进程套用更新 → 重新拉起 `index.mjs`，
   `launcher` 参数与环境变量原样保留），**进程注入（HookManager）在重启后按原有 autoload 逻辑重新注入，
   不需要重新配置**。
 - `release.json` 里额外记录了 `ksl` 字段；更新应用日志会显示成 `v2.4.2-ksl.2`，与基座版本分开。
+
+### 更新不会动用户数据
+
+更新包清单（`release.json` 的 `entries`）只允许运行文件：`*.mjs`、`native`、`client`、
+`package.json`、`release.json`、`launcher.*`、`check-node-version.cjs`、`EULA.md`、`PRIVACY.md`
+（`isRuntimeEntry()` 白名单硬校验）。`data/`、`config/`、`logs/`、`tmp/` **不在白名单内**，
+既不可能被打进清单、也不会被替换或删除；替换前还会把旧文件备份到 `pending/backup`，失败自动回滚
+（上游测试 `preserves user data and Node` 覆盖）。
+
+## 大文件传输
+
+KSL 2.4.2 已内置 **NapCat 兼容的分块流式上传** `upload_file_stream`（与 KiraAI 的
+`napcat_large_file_transport` 插件协议一致）：
+
+- 客户端按 `stream_id` 分块调用（`chunk_index` / `total_chunks` / `chunk_data`），
+  服务端逐块落盘（不整包进内存）、可带 `expected_sha256` 校验、`is_complete` 触发合并并返回
+  `file_path`；之后用普通 `upload_group_file` / `upload_private_file` / `send_*_msg(video)`
+  传该 `file_path` 即可（本地路径 / `file://` / `http(s)://` / `base64://` 四种来源都支持）。
+- 安全限制：`stream_id` 白名单（防路径穿越）、单块 ≤ 32 MiB、单流累计 ≤ 4 GiB、并发流 ≤ 64、
+  `total_chunks` 上限、空闲 10 分钟回收、合并文件默认 5 分钟自动删除（`file_retention` 可调）。
+- 不走分块时：`upload_group_file` 对 `http(s)://` 是流式下载到临时文件，对大 base64 在 ksl.2
+  起改为**分片解码直写磁盘**（降低峰值内存）；WS 单连接事件背压阈值由 16 MiB 提升到 64 MiB
+  （环境变量 `SNOWLUMA_WS_MAX_BUFFERED_BYTES` 可调），避免正常大数据突发误杀连接。
+
+## ksl.2（基于上游 v2.4.2）
+
+1. **更新检查更及时**：服务端缓存 6h → 10min；前端轮询 6h → 10min（隐藏暂停 / 可见立即刷新）。
+2. **关于页仓库链接**：GitHub 仓库 / 发行版 / Issues 链接改指本仓库（原指向已不存在的 `SnowLuma/SnowLuma`）。
+3. **大文件**：base64 上传分片解码直写磁盘（峰值内存）；WS 事件背压阈值 16 MiB → 64 MiB
+   （`SNOWLUMA_WS_MAX_BUFFERED_BYTES` 可调）；文档化 NapCat 兼容 `upload_file_stream` 大文件流程。
 
 ## ksl.1（基于上游 v2.4.2）包含的 KiraAI 适配修复
 

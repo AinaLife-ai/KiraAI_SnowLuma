@@ -219,20 +219,45 @@ export async function stageSourceToDisk(source: string, maxBytes: number): Promi
             throw new Error(`stage source too large: ${decodedLen} > ${maxBytes}`);
         }
 
-        const bytes = Buffer.from(b64, 'base64');
-
-        if (bytes.length > maxBytes) {
-            throw new Error(`stage source too large: ${bytes.length} > ${maxBytes}`);
-        }
-
+        // Well-formed base64 (standard alphabet, optional trailing '=') is decoded
+        // in 4 MiB groups straight to disk: a multi-hundred-MB inline payload no
+        // longer needs a second full-size Buffer in RAM next to the base64 string
+        // (which the caller already materialised). Anything else (URL-safe
+        // alphabet, junk characters, misplaced padding) keeps the old one-shot
+        // Buffer.from decode so the result stays bit-identical to before.
+        const CLEAN = b64.replace(/\s+/g, '');
+        const chunked = /^[A-Za-z0-9+/]*={0,2}$/.test(CLEAN);
+        const CHUNK_CHARS = 4 * 1024 * 1024; // multiple of 4 → whole base64 quanta
         const { partPath, finalPath } = tempPaths('.bin');
         active.add(partPath);
+        let written = 0;
 
         try {
             const fh = await fsp.open(partPath, 'w');
 
             try {
-                await fh.write(bytes);
+                if (chunked) {
+                    for (let i = 0; i < CLEAN.length; i += CHUNK_CHARS) {
+                        const buf = Buffer.from(CLEAN.slice(i, i + CHUNK_CHARS), 'base64');
+                        written += buf.length;
+
+                        if (written > maxBytes) {
+                            throw new Error(`stage source too large: ${written} > ${maxBytes}`);
+                        }
+
+                        await fh.write(buf);
+                    }
+                } else {
+                    const bytes = Buffer.from(b64, 'base64');
+                    written = bytes.length;
+
+                    if (written > maxBytes) {
+                        throw new Error(`stage source too large: ${written} > ${maxBytes}`);
+                    }
+
+                    await fh.write(bytes);
+                }
+
                 await fh.sync();
             } finally {
                 await fh.close();
@@ -248,8 +273,8 @@ export async function stageSourceToDisk(source: string, maxBytes: number): Promi
             active.delete(partPath);
         }
 
-        log.debug('staged inline base64 source (%d bytes)', bytes.length);
-        return registerStaged(finalPath, bytes.length, '');
+        log.debug('staged inline base64 source (%d bytes)', written);
+        return registerStaged(finalPath, written, '');
     }
 
     // ── http(s):// ─────────────────────────────────────────────────────────
