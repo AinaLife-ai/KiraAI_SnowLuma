@@ -1,0 +1,85 @@
+name: KSL Auto Release
+
+# KSL fork：合并到 main 后自动发布（不需要手动建 release / 打 tag）
+#
+# 1. 从 packages/common/src/version.ts 计算 v<APP_VERSION>-ksl.<KSL_VERSION>；
+# 2. 该 tag 的 Release 不存在 → 在当前 commit 上创建 tag 并触发 `Build and Release`；
+# 3. Release 已存在（同一版本再次推 main）→ 直接跳过，幂等。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ksl-auto-release
+  cancel-in-progress: false
+
+jobs:
+  auto-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+
+      - name: Compute KSL release tag
+        id: ver
+        shell: bash
+        run: |
+          TAG=$(node -e '
+            const fs = require("node:fs");
+            const base = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            const src = fs.readFileSync("packages/common/src/version.ts", "utf8");
+            const m = /export const KSL_VERSION\s*=\s*(\d+)/.exec(src);
+            const ksl = m ? Number(m[1]) : 0;
+            process.stdout.write(ksl > 0 ? `v${base}-ksl.${ksl}` : `v${base}`);
+          ')
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "KSL release tag: $TAG"
+
+      - name: Check whether the release already exists
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG already exists — nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create tag at this commit if missing
+        if: steps.check.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          if gh api "repos/${{ github.repository }}/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists."
+          else
+            gh api "repos/${{ github.repository }}/git/refs" \
+              -f ref="refs/tags/$TAG" -f sha="${{ github.sha }}" >/dev/null
+            echo "Created tag $TAG at ${{ github.sha }}"
+          fi
+
+      - name: Trigger Build and Release on the tag
+        if: steps.check.outputs.exists == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          gh workflow run release.yml --ref "$TAG"
+          echo "Dispatched Build and Release for $TAG"
