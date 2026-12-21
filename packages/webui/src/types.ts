@@ -5,6 +5,7 @@ export {
     APP_RELEASE_VERSION,
     KSL_VERSION,
     KSL_VERSION_LABEL,
+    KSL_REPO,
 } from '@snowluma/common/version';
 import type { UpdateSourceConfig } from '@snowluma/common/update-source';
 export type { UpdateSourceConfig } from '@snowluma/common/update-source';

@@ -1,3 +1,4 @@
+import { positiveIntEnv } from '@snowluma/common/env';
 import type { Logger } from '@snowluma/common/logger';
 import type { WebSocket } from '@snowluma/websocket';
 import type { IncomingMessage } from 'node:http';
@@ -42,14 +43,19 @@ const HEARTBEAT_DEAD_AFTER_S = (HEARTBEAT_INTERVAL_MS * 10) / 1000;
  * stuck behind that same backlog — which is exactly how a keepalive timeout
  * gets reported against a server that is doing nothing wrong.
  *
- * 16 MiB is deliberately far above any legitimate burst (a busy group produces
- * kilobytes per second) and far below anything that would matter to memory, so
- * crossing it means the peer genuinely stopped draining. Terminating is the
+ * The default is 64 MiB (ksl.2, `SNOWLUMA_WS_MAX_BUFFERED_BYTES` overrides it): far
+ * above any legitimate burst (a busy group produces kilobytes per second, and
+ * large one-off payloads are normally sent in 4 MiB-ish chunks), yet far below
+ * anything that would matter to memory — so crossing it means the peer
+ * genuinely stopped draining. Terminating is the
  * *recovery* action, not a punishment: the client immediately reconnects on a
  * fresh socket with an empty buffer and the backlog is dropped instead of
  * replayed.
  */
-const MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
+const MAX_BUFFERED_BYTES = positiveIntEnv(
+    'SNOWLUMA_WS_MAX_BUFFERED_BYTES',
+    64 * 1024 * 1024,
+);
 
 export type WsServerConnectionConfig = NetworkBase & { path?: string; role?: WsRole };
 

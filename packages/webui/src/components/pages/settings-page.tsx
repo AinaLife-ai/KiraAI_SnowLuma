@@ -1,4 +1,4 @@
-import { APP_VERSION, KSL_VERSION } from '@/types';
+import { APP_VERSION, KSL_REPO, KSL_VERSION } from '@/types';
 import {
     createContext,
     useContext,
@@ -1915,7 +1915,7 @@ function DeveloperPanel() {
 
 // ─────────────── 关于 ───────────────
 
-const REPO_URL = 'https://github.com/SnowLuma/SnowLuma';
+const REPO_URL = `https://github.com/${KSL_REPO}`;
 
 function UpdateGroup() {
     const { updateInfo, refreshUpdate, resources } = useAppState();

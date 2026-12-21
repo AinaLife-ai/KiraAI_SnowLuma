@@ -27,7 +27,10 @@ export function useAppResources(pollInterval: number) {
         [pollInterval, store],
     );
     useEffect(() => startPolling(store.refreshSystem, pollInterval), [pollInterval, store]);
-    useEffect(() => startPolling(store.refreshUpdate, 6 * 60 * 60 * 1000, false), [store]);
+    // Update check: on load, every 10 min, and again whenever the tab becomes
+    // visible (startPolling's pauseWhenHidden re-ticks on visibilitychange) —
+    // a new release is noticed within minutes, like KiraAI's on-load check.
+    useEffect(() => startPolling(store.refreshUpdate, 10 * 60 * 1000, true), [store]);
 
     return {
         qqList: resources.qqList.data,

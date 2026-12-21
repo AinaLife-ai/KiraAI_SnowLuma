@@ -173,6 +173,34 @@ describe('stageSourceToDisk — base64', () => {
     });
 });
 
+describe('stageSourceToDisk — base64 multi-chunk decode', () => {
+    it('decodes a payload larger than one decode chunk byte-exactly', async () => {
+        // 5 MiB → ~6.7 M base64 chars, crossing the 4 M-char decode chunk twice.
+        const size = 5 * 1024 * 1024;
+        const data = Buffer.allocUnsafe(size);
+        for (let i = 0; i < size; i += 1) {
+            data[i] = (i * 31 + 7) & 0xff;
+        }
+
+        const staged = hold(await stageSourceToDisk(`base64://${data.toString('base64')}`, size + 16));
+        expect(staged.fileSize).toBe(size);
+        const written = await fsp.readFile(staged.filePath);
+        expect(written.length).toBe(size);
+        expect(written.equals(data)).toBe(true);
+    });
+
+    it('rejects a payload whose decoded size exceeds the ceiling without leaving a .part file', async () => {
+        const data = Buffer.alloc(64 * 1024, 0x5a);
+        const before = await newPartNames(await stageNames());
+
+        await expect(
+            stageSourceToDisk(`base64://${data.toString('base64')}`, 32 * 1024),
+        ).rejects.toThrow(/too large/);
+
+        expect(await newPartNames(await stageNames())).toEqual(before);
+    });
+});
+
 describe('stageSourceToDisk — http', () => {
     it('streams the body to disk and uses the decoded URL basename', async () => {
         vi.stubGlobal(

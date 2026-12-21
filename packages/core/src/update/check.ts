@@ -12,7 +12,10 @@ import { readUpdateSource } from './sources';
 
 const log = createLogger('Update');
 
-const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6h — comfortably under the rate limit
+// 10 min: fresh enough that a new KSL release shows up within minutes (KiraAI
+// checks on every WebUI load), while staying far under GitHub's 60 req/h
+// unauthenticated API limit (6/h here; manual "重新检查" bypasses the cache).
+const CACHE_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 8_000;
 const NOTES_MAX = 4_000; // cap the release-body we hand back to the client
 
