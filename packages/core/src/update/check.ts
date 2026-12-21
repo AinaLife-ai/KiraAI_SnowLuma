@@ -1,4 +1,4 @@
-import { APP_VERSION, KSL_REPO, KSL_VERSION } from '@snowluma/common/version';
+import { APP_VERSION, KSL_VERSION } from '@snowluma/common/version';
 import { createLogger } from '@snowluma/common/logger';
 import { createSingleFlightCache } from '@snowluma/common/single-flight-cache';
 import type { UpdateSourceConfig } from '@snowluma/common/update-source';

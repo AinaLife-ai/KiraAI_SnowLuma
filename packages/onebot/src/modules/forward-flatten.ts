@@ -3,9 +3,9 @@
  *
  * KiraAI renders a OneBot message as plain text; a nested `forward` card inside
  * a forward node would otherwise come back as an opaque id it cannot resolve
- * on its own. When enabled (see `FLATTEN_NESTED_FORWARD` in `message-actions`),
- * every nested card is expanded in place into indented text lines so the client
- * learns what the card says without extra round trips.
+ * on its own. When enabled (global setting `flattenNestedForward`, WebUI →
+ * 设置 → 全局配置), every nested card is expanded in place into indented text
+ * lines so the client learns what the card says without extra round trips.
  *
  * Media stays adjacent to its own message (not hoisted to the end); each level
  * of nesting is wrapped by `┌─嵌套转发#N` / `└─嵌套转发#N结束` markers and the
