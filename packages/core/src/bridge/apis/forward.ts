@@ -22,7 +22,8 @@ import {
 import { parseMsgPush } from '@snowluma/protocol/msg-push';
 import { protobuf_decode, protobuf_encode } from '@snowluma/proton';
 import { randomUUID } from 'crypto';
-import { gunzipSync, gzipSync } from 'zlib';
+import { gunzip, gzip } from 'zlib';
+import { promisify } from 'node:util';
 import type { Bridge } from '../bridge';
 import type { BridgeContext, UploadedFileMeta } from '../bridge-context';
 import { ForwardResultCache } from './forward-cache';
@@ -36,6 +37,12 @@ function asBridge(ctx: BridgeContext): Bridge {
 const forwardCaches = new WeakMap<BridgeContext, ForwardResultCache>();
 
 const log = createLogger('Bridge.Forward');
+// Async zlib for the merged-forward payload. The payload is peer-controlled and
+// legally reaches 32 MiB (see FORWARD_LONG_MSG_MAX_OUTPUT_BYTES), so this runs
+// off the event loop instead of blocking it while inflating.
+const gunzipAsync = promisify(gunzip);
+const gzipAsync = promisify(gzip);
+
 
 // Forward bodies are gzip-compressed by QQ. Bound decompression while zlib is
 // producing output so a small server response cannot expand until the process
@@ -693,7 +700,7 @@ export class ForwardApi {
         const info: SendLongMsgReq['info'] = {
             type: groupId ? 3 : 1,
             uid: { uid: groupId ? String(groupId) : selfUid },
-            payload: gzipSync(Buffer.from(longMsgResult)),
+            payload: await gzipAsync(Buffer.from(longMsgResult)),
         };
 
         if (groupId) {
@@ -761,6 +768,8 @@ export class ForwardApi {
 
             // Bundled inner nodes are cached un-enriched; enrich
             // on read (a no-op once names are present) and persist so later hits skip.
+            this.enrichFileHashes(nodes);
+
             if (await this.enrichSenders(nodes)) {
                 this.cache.update(cached, cloneNodes(nodes));
             }
@@ -802,7 +811,7 @@ export class ForwardApi {
         let inflate: Buffer;
 
         try {
-            inflate = gunzipSync(Buffer.from(payload), {
+            inflate = await gunzipAsync(Buffer.from(payload), {
                 maxOutputLength: FORWARD_LONG_MSG_MAX_OUTPUT_BYTES,
             });
         } catch (cause) {
@@ -861,6 +870,7 @@ export class ForwardApi {
         // or stamped with the "QQ用户" placeholder (#174) — the long-msg member name
         // isn't always populated, and the sync decode only consults the L1 cache.
         await this.enrichSenders(nodes);
+        this.enrichFileHashes(nodes);
 
         if (nodes.length > 0) {
             cachedLayers.set(resId, cloneNodes(nodes));
@@ -868,6 +878,42 @@ export class ForwardApi {
         }
 
         return nodes;
+    }
+
+    /** Backfill `file_hash` on file elements whose decoder left it empty.
+     *
+     *  Only touches elements that (a) are files and (b) currently carry no hash —
+     *  an element that already carries a wire hash is never rewritten, so the
+     *  payload always wins.
+     *
+     *  Why this matters to OneBot clients: QQ's file-download endpoints are
+     *  signed with the file hash. `get_private_file_url` / `get_group_file_url`
+     *  take that hash as an input, so a forwarded file that reaches the client
+     *  without one yields a URL it cannot fetch, and the client degrades to a
+     *  textual "[文件]" placeholder. Files the bot itself uploaded are
+     *  recoverable from the upload cache; received files carry the hash from the
+     *  segment layer already, so this only fills the genuine gaps. */
+    private enrichFileHashes(nodes: ForwardNodePayload[]): void {
+        for (const node of nodes) {
+            for (const element of node.elements) {
+                if (element.type !== 'file') {
+                    continue;
+                }
+
+                if (element.fileHash) {
+                    continue;
+                }
+
+                const meta = element.fileId
+                    ? this.ctx.recallUploadedFile(element.fileId)
+                    : undefined;
+                const hash = meta?.fileHash || bytesToHex(meta?.fileMd5);
+
+                if (hash) {
+                    element.fileHash = hash;
+                }
+            }
+        }
     }
 
     /** A node whose display name the server didn't give us (empty or the QQ
@@ -1084,7 +1130,7 @@ export class ForwardApi {
                         piggybackByUuid.get(uuid) ??
                         (uuid.startsWith('MultiMsg_')
                             ? piggybackByUuid.get(uuid.slice('MultiMsg_'.length))
-                            : undefined);
+                            : piggybackByUuid.get(`MultiMsg_${uuid}`));
 
                     if (!body) {
                         continue;
@@ -1098,12 +1144,33 @@ export class ForwardApi {
                     }
 
                     layers.set(innerResId, innerNodes);
+
+                    // KiraAI asks get_forward_msg(message_id=<node msgId>) for a
+                    // nested node. Register this layer under that id too.
+                    if (node.msgId) {
+                        layers.set(String(node.msgId), innerNodes);
+                    }
                 }
             }
         }
 
         return layers;
     }
+}
+
+/** Lowercase hex of a byte slice, or '' when the slice is empty/absent. */
+function bytesToHex(bytes?: Uint8Array | null): string {
+    if (!bytes || bytes.length === 0) {
+        return '';
+    }
+
+    let out = '';
+
+    for (const byte of bytes) {
+        out += byte.toString(16).padStart(2, '0');
+    }
+
+    return out;
 }
 
 function cacheableForwardElement(element: MessageElement): MessageElement {

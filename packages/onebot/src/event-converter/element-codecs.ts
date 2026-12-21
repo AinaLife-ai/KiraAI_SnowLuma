@@ -43,8 +43,13 @@ export interface ToSegmentContext {
     mediaUrlResolver?: MediaUrlResolver | null;
     messageIdResolver?: MessageIdResolver | null;
     mediaSegmentSink?: MediaSegmentSink | null;
+    /** Records `file_id → file_hash` pairs seen while converting file segments,
+     *  so later downloads that only carry the id can still be signed. */
+    fileHashSink?: FileHashSink | null;
     currentMessage?: PrivateQuoteSource;
 }
+
+export type FileHashSink = (fileId: string, fileHash: string) => void;
 
 // The image segment is the one intentional triangular mapping: an image with
 // emoji_id normalizes to a market-face element so it can round-trip as the
@@ -311,7 +316,46 @@ export const ELEMENT_CODECS = {
                     element.replyElements,
                     ctx.currentMessage,
                 ));
-            return { type: 'reply', data: { id: String(id) } };
+            // Short text preview of the quoted message (KiraAI reads this to show
+            // "what the quote points at" without resolving the id on its side).
+            const rawContent = (element.replyElements ?? [])
+                .map((e) => {
+                    if (e.type === 'text') {
+                        return e.text ?? '';
+                    }
+                    if (e.type === 'image') {
+                        return '[图片]';
+                    }
+                    if (e.type === 'record') {
+                        return '[语音]';
+                    }
+                    if (e.type === 'video') {
+                        return '[视频]';
+                    }
+                    if (e.type === 'file') {
+                        return '[文件]';
+                    }
+                    if (e.type === 'forward') {
+                        return '[聊天记录]';
+                    }
+                    if (e.type === 'face') {
+                        return '[表情]';
+                    }
+                    return '';
+                })
+                .filter(Boolean)
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const contentChars = Array.from(rawContent);
+            const content =
+                contentChars.length <= 10
+                    ? rawContent
+                    : `${contentChars.slice(0, 5).join('')}……${contentChars.slice(-5).join('')}`;
+            return {
+                type: 'reply',
+                data: { id: String(id), ...(content ? { content } : {}) },
+            };
         },
         async fromSegment(data, options) {
             let id: number;
@@ -547,6 +591,10 @@ export const ELEMENT_CODECS = {
             const fileName = element.fileName ?? '';
             const fileSize = element.fileSize ?? 0;
             const fileId = element.fileId ?? '';
+            const fileHash = element.fileHash ?? '';
+            if (fileId && fileHash) {
+                ctx.fileHashSink?.(fileId, fileHash);
+            }
             return {
                 type: 'file',
                 data: {
@@ -561,7 +609,7 @@ export const ELEMENT_CODECS = {
                     size: fileSize,
                     id: fileId,
                     url,
-                    file_hash: element.fileHash ?? '',
+                    file_hash: fileHash,
                 },
             };
         },

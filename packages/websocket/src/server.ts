@@ -109,6 +109,39 @@ export interface WebSocketServerOptions {
 
 type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 
+/**
+ * Cap how long a socket may sit in the HTTP-upgrade phase.
+ *
+ * Node only invokes the `upgrade` handler once it has parsed the full request
+ * head, and until then the connection is parked in the server's connection
+ * pool with no timeout applied. A peer that connects and then stalls — a
+ * frozen process, a proxy that drops the tail, a port scanner — holds a slot
+ * for as long as it likes. Accumulated, those slots make fresh connections wait
+ * for accept, which the client reports as a handshake timeout even though the
+ * listener is healthy.
+ *
+ * Armed at accept time (see `_attachToServer`) and retired on successful
+ * upgrade, so it never touches an established connection.
+ *
+ * This is deliberately an IDLE timeout (`socket.setTimeout`), not an absolute
+ * deadline: any I/O resets it, so an active connection is never reaped. That
+ * matters because `_attachToServer` also runs for a *shared* HTTP listener
+ * (the http-server adapter, which answers ordinary OneBot HTTP requests) — an
+ * absolute timer would sever those mid-request. A truly stalled peer (connects
+ * then never sends a complete head) produces no traffic, so only it trips the
+ * idle timeout.
+ */
+const UPGRADE_PHASE_TIMEOUT_MS = 15_000;
+
+/** Retire the countdown — the socket is an established WebSocket now. */
+function clearUpgradeWatchdog(socket: Duplex): void {
+    try {
+        (socket as Duplex & { setTimeout?: (ms: number) => void }).setTimeout?.(0);
+    } catch {
+        /* noop */
+    }
+}
+
 export class WebSocketServer extends EventEmitter {
     public readonly options: WebSocketServerOptions & { tls?: TlsOptions };
     public readonly clients = new Set<WebSocket>();
@@ -180,6 +213,16 @@ export class WebSocketServer extends EventEmitter {
     }
 
     private _attachToServer(server: HttpServer | HttpsServer): void {
+        server.on('connection', (socket) => {
+            try {
+                (socket as Duplex & { setTimeout?: (ms: number) => void }).setTimeout?.(
+                    UPGRADE_PHASE_TIMEOUT_MS,
+                );
+            } catch {
+                /* noop */
+            }
+        });
+
         const handler: UpgradeHandler = (req, socket, head) => {
             if (this.options.path) {
                 const urlPath = (req.url ?? '/').split('?')[0];
@@ -294,7 +337,7 @@ export class WebSocketServer extends EventEmitter {
                 setTimeout?: (ms: number) => void;
                 setNoDelay?: (b: boolean) => void;
             };
-            ns.setTimeout?.(0);
+            clearUpgradeWatchdog(socket);
             ns.setNoDelay?.(true);
 
             const ws = new WebSocket(socket as unknown as import('node:net').Socket, {

@@ -142,8 +142,15 @@ export function startHeartbeat(
 
     socket.on('pong', onActivity);
     socket.on('message', onActivity);
+    socket.on('ping', onActivity);
 
     const timer = setInterval(() => {
+        if (socket.readyState === 2 /* CLOSING */ || socket.readyState === 3 /* CLOSED */) {
+            stop();
+            onDead();
+            return;
+        }
+
         if (missed >= opts.maxMissed) {
             // `maxMissed` consecutive intervals with zero inbound traffic — the read
             // direction is dead. Stop first so onDead()'s terminate→close→reconnect
@@ -161,6 +168,7 @@ export function startHeartbeat(
             // Ping on an already-dead socket — treat as dead immediately.
             stop();
             onDead();
+            return;
         }
     }, opts.intervalMs);
     timer.unref();
@@ -174,9 +182,41 @@ export function startHeartbeat(
         clearInterval(timer);
         socket.off('pong', onActivity);
         socket.off('message', onActivity);
+        socket.off('ping', onActivity);
     }
 
     return stop;
+}
+
+/**
+ * Close a connection that must be dropped, preferring a real WebSocket close
+ * handshake over an abrupt TCP teardown.
+ *
+ * `terminate()` destroys the socket without sending a close frame, so the peer
+ * sees `ConnectionClosedError: no close frame received or sent` — a protocol
+ * error it cannot distinguish from a network failure. A graceful `close(code,
+ * reason)` sends the frame first, letting the client log a meaningful reason
+ * and reconnect deliberately.
+ *
+ * The graceful path is best-effort: if the socket is already gone, or the
+ * close handshake cannot be delivered, fall back to `terminate()` so we never
+ * leave a half-dead connection in the set.
+ */
+export function dropConnection(socket: WebSocket, code: number, reason: string): void {
+    try {
+        if (socket.readyState === 1 /* OPEN */) {
+            socket.close(code, reason);
+            return;
+        }
+    } catch {
+        /* noop */
+    }
+
+    try {
+        socket.terminate();
+    } catch {
+        /* noop */
+    }
 }
 
 export function normalizePath(pathValue: string | undefined): string {

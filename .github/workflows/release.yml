@@ -189,7 +189,9 @@ jobs:
           body_path: release-notes.md
           overwrite_files: true
           draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          # KSL fork tags look like `v2.4.2-ksl.1` and must stay *stable* releases
+          # so `/releases/latest` (the in-app update check) sees them.
+          prerelease: ${{ contains(github.ref_name, '-') && !contains(github.ref_name, '-ksl.') }}
 
   # Triggers the Docker image build on SnowLuma.Docker.Framework once the
   # GitHub Release (and its per-arch tarballs) is published, so the Docker
@@ -202,6 +204,9 @@ jobs:
   # keeps the dispatch under our PAT.
   dispatch-docker:
     needs: release
+    # Upstream-only: forks (like the KSL fork) have no DOCKER_RELEASE_REPOSITORY
+    # variable and no SNOWLUMA_TOKEN secret, so skip the dispatch there.
+    if: ${{ vars.DOCKER_RELEASE_REPOSITORY != '' }}
     runs-on: ubuntu-latest
     environment: SnowLuma
     steps:

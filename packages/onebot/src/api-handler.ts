@@ -58,6 +58,8 @@ export interface ApiActionContext {
     getMessage: (messageId: number) => JsonObject | null | Promise<JsonObject | null>;
     refreshMessageMedia: (messageId: number, event: JsonObject) => Promise<void>;
     getMessageMeta: (messageId: number) => MessageMeta | null | Promise<MessageMeta | null>;
+    /** Hash remembered for a file id while converting file segments, if any. */
+    lookupFileHash?: (fileId: string) => string;
     cacheMessageMetas: (
         entries: ReadonlyArray<{ messageId: number; meta: MessageMeta }>,
     ) => void | Promise<void>;

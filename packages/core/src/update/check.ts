@@ -1,8 +1,12 @@
-import { APP_VERSION } from '@snowluma/common/version';
-import { compareVersions, parseVersion } from '@snowluma/common/semver';
+import { APP_VERSION, KSL_REPO, KSL_VERSION } from '@snowluma/common/version';
 import { createLogger } from '@snowluma/common/logger';
 import { createSingleFlightCache } from '@snowluma/common/single-flight-cache';
 import type { UpdateSourceConfig } from '@snowluma/common/update-source';
+import {
+    compareKslVersions,
+    parseKslVersion,
+    type KslVersion,
+} from './ksl-version';
 import { fetchRelease } from './release';
 import { readUpdateSource } from './sources';
 
@@ -13,11 +17,20 @@ const FETCH_TIMEOUT_MS = 8_000;
 const NOTES_MAX = 4_000; // cap the release-body we hand back to the client
 
 export interface UpdateCheckResult {
-    /** The running build's version (no `v` prefix). */
+    /** The running build's upstream SnowLuma base version (no `v` prefix). */
     current: string;
-    /** Latest stable release version, or null when the check did not complete. */
+    /** The running build's KSL fork release number. */
+    currentKsl: number;
+    /**
+     * Latest release version, `<base>-ksl.<n>` (or `<base>` for a release
+     * without a fork number); null when the check did not complete.
+     */
     latest: string | null;
-    /** True only when `latest` is strictly newer than `current`. */
+    /** Base version of the latest release, or null. */
+    latestBase: string | null;
+    /** KSL number of the latest release (0 when the tag has no `-ksl.N`). */
+    latestKsl: number | null;
+    /** True only when `latest` is strictly newer than the running version. */
     hasUpdate: boolean;
     /** GitHub release page URL for the latest release. */
     htmlUrl: string | null;
@@ -44,13 +57,18 @@ const updateCache = createSingleFlightCache<string, UpdateCheckResult>({
     shouldCache: (r) => !r.error,
     load: async (key) => {
         // This key is constructed below from our version and normalized settings.
-        const [current, source] = JSON.parse(key) as [string, UpdateSourceConfig];
+        const [current, source] = JSON.parse(key) as [KslVersion, UpdateSourceConfig];
         const result = await fetchLatest(current, source);
 
         if (result.error) {
             log.debug('update check failed: %s', result.error);
         } else if (result.hasUpdate) {
-            log.info('a newer release is available: v%s (running v%s)', result.latest, current);
+            log.info(
+                'a newer release is available: v%s (running %s · KSL %d)',
+                result.latest,
+                current.base,
+                current.ksl,
+            );
         }
 
         return result;
@@ -58,12 +76,15 @@ const updateCache = createSingleFlightCache<string, UpdateCheckResult>({
 });
 
 async function fetchLatest(
-    current: string,
+    current: KslVersion,
     source: UpdateSourceConfig,
 ): Promise<UpdateCheckResult> {
     const base: UpdateCheckResult = {
-        current,
+        current: current.base,
+        currentKsl: current.ksl,
         latest: null,
+        latestBase: null,
+        latestKsl: null,
         hasUpdate: false,
         htmlUrl: null,
         notes: null,
@@ -72,12 +93,12 @@ async function fetchLatest(
     };
 
     try {
-        // `/releases/latest` already excludes drafts and prereleases, so this is
-        // stable-channel by construction.
+        // KSL releases are tagged `v<base>-ksl.<n>`; `/releases/latest` points at
+        // the newest published release (KSL tags are published as stable releases).
         const { data: rel } = await fetchRelease(
             undefined,
             source,
-            `SnowLuma/${current}`,
+            `SnowLuma/${current.base}`,
             FETCH_TIMEOUT_MS,
         );
 
@@ -92,16 +113,19 @@ async function fetchLatest(
             return { ...base, error: 'no tag' };
         }
 
-        const latest = tag.startsWith('v') ? tag.slice(1) : tag;
+        const latest = parseKslVersion(tag);
 
-        if (!parseVersion(latest)) {
+        if (!latest) {
             return { ...base, error: 'invalid release version' };
         }
 
         return {
-            current,
-            latest,
-            hasUpdate: compareVersions(latest, current) > 0,
+            current: current.base,
+            currentKsl: current.ksl,
+            latest: latest.raw,
+            latestBase: latest.base,
+            latestKsl: latest.ksl,
+            hasUpdate: compareKslVersions(latest, current) > 0,
             htmlUrl: 'html_url' in rel && typeof rel.html_url === 'string' ? rel.html_url : null,
             notes:
                 'body' in rel && typeof rel.body === 'string' && rel.body
@@ -128,7 +152,7 @@ export async function getUpdateInfo(
     force = false,
     source?: UpdateSourceConfig,
 ): Promise<UpdateCheckResult> {
-    const current = APP_VERSION;
+    const current = runningVersion();
 
     if (!isEnabled()) {
         return { ...emptyResult(current), error: 'disabled' };
@@ -146,10 +170,22 @@ export async function getUpdateInfo(
     }
 }
 
-function emptyResult(current: string): UpdateCheckResult {
+/** The version this process is running: base + KSL release number. */
+export function runningVersion(): KslVersion {
     return {
-        current,
+        base: APP_VERSION,
+        ksl: KSL_VERSION,
+        raw: KSL_VERSION > 0 ? `${APP_VERSION}-ksl.${KSL_VERSION}` : APP_VERSION,
+    };
+}
+
+function emptyResult(current: KslVersion): UpdateCheckResult {
+    return {
+        current: current.base,
+        currentKsl: current.ksl,
         latest: null,
+        latestBase: null,
+        latestKsl: null,
         hasUpdate: false,
         htmlUrl: null,
         notes: null,

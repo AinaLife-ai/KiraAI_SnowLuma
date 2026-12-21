@@ -60,6 +60,8 @@ export interface ConverterContext {
     mediaUrlResolver: MediaUrlResolver | null;
     messageIdResolver: MessageIdResolver | null;
     mediaSegmentSink: MediaSegmentSink | null;
+    /** Records `file_id → file_hash` seen while converting file segments. */
+    fileHashSink?: ((fileId: string, fileHash: string) => void) | null;
 }
 
 // ─────────────── dispatcher ───────────────

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createLogger } from '@snowluma/common/logger';
 import { parseVersion } from '@snowluma/common/semver';
 import { downloadUpdate } from './download';
+import { compareKslVersions, parseKslVersion } from './ksl-version';
 import { exists, MANIFEST_FILE, readManifest, updateDirectory } from './files';
 
 const log = createLogger('Update');
@@ -76,9 +77,20 @@ export async function createUpdateService(
                 );
             }
 
-            const parsed = parseVersion(version);
+            const parsed = parseKslVersion(version);
+            const base = parsed ? parseVersion(parsed.base) : null;
+            const running = parseKslVersion(current);
 
-            if (!parsed || parsed.prerelease.length || parsed.compare(current) <= 0) {
+            // Same rules as upstream (stable semver only, strictly newer),
+            // extended with the fork's own KSL release number: equal bases
+            // compare by KSL number, a newer base always wins.
+            if (
+                !parsed ||
+                !base ||
+                base.prerelease.length ||
+                !running ||
+                compareKslVersions(parsed, running) <= 0
+            ) {
                 throw new Error('请选择更新的正式版本');
             }
 

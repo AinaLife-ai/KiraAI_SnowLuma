@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KSL_REPO } from '@snowluma/common/version';
 import { getUpdateInfo as checkUpdate } from '../src/update/check';
 
 const getUpdateInfo = (force = false) =>
     checkUpdate(force, { mode: 'direct', mirror: '', mirrors: [] });
 
-const LATEST_RELEASE_URL = 'https://api.github.com/repos/SnowLuma/SnowLuma/releases/latest';
+const LATEST_RELEASE_URL = `https://api.github.com/repos/${KSL_REPO}/releases/latest`;
 const NOTES_MAX = 4_000;
 const originalFetch = globalThis.fetch;
 const savedUpdateCheck = process.env.SNOWLUMA_UPDATE_CHECK;
@@ -47,7 +48,11 @@ afterEach(() => {
     }
 });
 
-vi.mock('@snowluma/common/version', () => ({ APP_VERSION: '0.0.0' }));
+vi.mock('@snowluma/common/version', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@snowluma/common/version')>()),
+    APP_VERSION: '0.0.0',
+    KSL_VERSION: 0,
+}));
 
 describe('getUpdateInfo', () => {
     it.each(['0', 'false', 'off', 'no', 'FALSE', ' Off ', 'No'] as const)(
@@ -149,6 +154,21 @@ describe('getUpdateInfo', () => {
         expect(result.error).toBeUndefined();
         expect(result.checkedAt).toBeGreaterThanOrEqual(t0);
         expect(result.checkedAt).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('treats a higher KSL fork number of the same base as an update', async () => {
+        mockFetch(async () => jsonResponse({ tag_name: 'v0.0.0-ksl.2' }));
+        const result = await getUpdateInfo(true);
+        expect(result).toMatchObject({
+            latest: '0.0.0-ksl.2',
+            latestBase: '0.0.0',
+            latestKsl: 2,
+            hasUpdate: true,
+            currentKsl: 0,
+        });
+
+        mockFetch(async () => jsonResponse({ tag_name: 'v0.0.0-ksl.0' }));
+        expect((await getUpdateInfo(true)).hasUpdate).toBe(false);
     });
 
     it('sets hasUpdate=false when latest is not strictly newer than current', async () => {

@@ -61,6 +61,8 @@ export interface OneBotInstanceContext {
     musicSignUrl?: string;
     getUptimeMs(): number;
     cacheMessageMeta(messageId: number, meta: MessageMeta): void | Promise<void>;
+    /** Hash remembered for a file id while converting file segments. */
+    lookupFileHash?(fileId: string): string;
     dispatchEvent(
         event: JsonObject,
         source?: 'bridge' | 'send',
@@ -80,6 +82,7 @@ export function buildApiContext(ref: OneBotInstanceContext): ApiActionContext {
         getMessage: (messageId) => readMessageWithImageRepair(ref, messageId),
         refreshMessageMedia: (messageId, event) => refreshMessageMedia(ref, messageId, event),
         getMessageMeta: async (messageId) => await messageStore.findMeta(messageId),
+        lookupFileHash: (fileId) => ref.lookupFileHash?.(fileId) ?? '',
         cacheMessageMetas: async (entries) => await messageStore.storeMetas(entries),
         listReadSessions: async () =>
             await messageStore.listReadSessions(

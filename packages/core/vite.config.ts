@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { defineConfig, PluginOption, UserConfig } from 'vite';
 import cp from 'vite-plugin-cp';
 import { sqliteBuildPlugin } from '@snowluma/sqlite/vite';
-import { APP_VERSION } from '@snowluma/common/version';
+import { APP_VERSION, KSL_VERSION } from '@snowluma/common/version';
 import runtimePackage from '../runtime/package.json' with { type: 'json' };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -121,7 +121,12 @@ const BaseConfigPlugin: PluginOption[] = [
                     fileName: 'release.json',
                     source:
                         JSON.stringify(
-                            { version: APP_VERSION, target: targetTriple, entries },
+                            {
+                                version: APP_VERSION,
+                                ksl: KSL_VERSION,
+                                target: targetTriple,
+                                entries,
+                            },
                             null,
                             2,
                         ) + '\n',

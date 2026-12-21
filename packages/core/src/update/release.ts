@@ -1,5 +1,7 @@
-import { parseVersion } from '@snowluma/common/semver';
+import { KSL_REPO } from '@snowluma/common/version';
 import type { UpdateSourceConfig } from '@snowluma/common/update-source';
+import { parseVersion } from '@snowluma/common/semver';
+import { parseKslVersion } from './ksl-version';
 import { RELEASE_ROOT, sourceUrls } from './sources';
 
 export function assetName(version: string, target: string): string {
@@ -59,13 +61,16 @@ export function parseLatestReleasePage(html: string) {
     }
 
     const url = new URL(canonical, 'https://github.com');
-    const tag = /^\/SnowLuma\/SnowLuma\/releases\/tag\/([^/]+)$/.exec(url.pathname)?.[1];
+    const tagPattern = new RegExp(
+        `^/${KSL_REPO.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/releases/tag/([^/]+)$`,
+    );
+    const tag = tagPattern.exec(url.pathname)?.[1];
     const decoded = tag && decodeURIComponent(tag);
-    const version = decoded?.startsWith('v') ? decoded.slice(1) : undefined;
-    const parsed = parseVersion(version);
+    const parsed = parseKslVersion(decoded);
+    const semver = parsed ? parseVersion(parsed.base) : null;
 
-    if (url.origin !== 'https://github.com' || !parsed || parsed.prerelease.length) {
-        throw new Error('发布页面不是 SnowLuma 正式版本');
+    if (url.origin !== 'https://github.com' || !parsed || !semver || semver.prerelease.length) {
+        throw new Error('发布页面不是 KSL 正式版本');
     }
 
     return { tag_name: `v${parsed.raw}`, html_url: `${RELEASE_ROOT}/tag/v${parsed.raw}` };
@@ -84,7 +89,7 @@ export function parseReleaseAssetsPage(html: string, version: string) {
             links.some((link) => {
                 const href = attribute(link, 'href');
                 return (
-                    href === `/SnowLuma/SnowLuma/releases/download/v${version}/${candidate}` ||
+                    href === `/${KSL_REPO}/releases/download/v${version}/${candidate}` ||
                     href === `${RELEASE_ROOT}/download/v${version}/${candidate}`
                 );
             }),
@@ -127,7 +132,7 @@ export async function fetchRelease(
     userAgent = 'SnowLuma',
     timeoutMs = 8_000,
 ): Promise<ReleaseResult> {
-    const apiUrl = `https://api.github.com/repos/SnowLuma/SnowLuma/releases/${version ? `tags/v${version}` : 'latest'}`;
+    const apiUrl = `https://api.github.com/repos/${KSL_REPO}/releases/${version ? `tags/v${version}` : 'latest'}`;
     let primaryError: unknown;
 
     try {

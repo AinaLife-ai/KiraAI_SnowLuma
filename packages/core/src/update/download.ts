@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { unzipSync } from 'fflate';
 import { x as extractTar } from 'tar';
 import { isRuntimeEntry, readManifest } from './files';
+import { KSL_REPO } from '@snowluma/common/version';
 import { assetName, fetchRelease } from './release';
 export { assetName } from './release';
 import { readUpdateSource, sourceUrls } from './sources';
@@ -39,7 +40,7 @@ async function releaseAsset(
         (item: unknown) =>
             item !== null && typeof item === 'object' && 'name' in item && item.name === name,
     );
-    const url = `https://github.com/SnowLuma/SnowLuma/releases/download/v${version}/${name}`;
+    const url = `https://github.com/${KSL_REPO}/releases/download/v${version}/${name}`;
 
     if (
         !asset ||

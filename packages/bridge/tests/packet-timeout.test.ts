@@ -11,13 +11,13 @@ afterEach(() => {
 });
 
 describe('packet and hook ack timeouts', () => {
-    it('keeps the 15 second packet default', () => {
-        expect(packetTimeoutMs({})).toBe(15_000);
+    it('keeps the 8 second packet default (below the ~10s client budget)', () => {
+        expect(packetTimeoutMs({})).toBe(8_000);
     });
 
     it('reads SNOWLUMA_PACKET_TIMEOUT_MS', () => {
-        expect(packetTimeoutMs({ [PACKET]: '8000' })).toBe(8000);
-        expect(packetTimeoutMs({ [PACKET]: '0' })).toBe(15_000);
+        expect(packetTimeoutMs({ [PACKET]: '12000' })).toBe(12000);
+        expect(packetTimeoutMs({ [PACKET]: '0' })).toBe(8_000);
     });
 
     it('uses SNOWLUMA_HOOK_ACK_TIMEOUT_MS when the client is not given one', () => {

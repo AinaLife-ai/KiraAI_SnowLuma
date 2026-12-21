@@ -1,4 +1,4 @@
-import { APP_VERSION } from '@snowluma/common/version';
+import { APP_RELEASE_VERSION, APP_VERSION } from '@snowluma/common/version';
 import { serve } from '@hono/node-server';
 import { resolveWebuiTarget } from '@snowluma/common/webui-target';
 import { registerStaticFrontend } from './static-frontend';
@@ -1293,7 +1293,7 @@ export async function initWebUI(
 
     const updater = await createUpdateService(
         listener.restart ? listener.updateRoot : undefined,
-        APP_VERSION,
+        APP_RELEASE_VERSION,
     );
     app.route(
         '/api/update',

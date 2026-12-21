@@ -18,7 +18,7 @@ import { motion, Reorder, useDragControls } from 'motion/react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { APP_NAME, APP_VERSION } from '@/types';
+import { APP_NAME, APP_VERSION, KSL_VERSION } from '@/types';
 import { useAppState } from '@/contexts/AppStateContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { reconcileLayoutItems, useLayout } from '@/contexts/LayoutContext';
@@ -159,7 +159,7 @@ export function Sidebar({ collapsed = false, onItemClick }: SidebarProps) {
                     <div className="flex items-baseline gap-1.5 whitespace-nowrap">
                         <span className="text-sm font-bold tracking-tight">{APP_NAME}</span>
                         <span className="text-micro font-medium text-muted-foreground tabular-nums">
-                            v{APP_VERSION}
+                            v{APP_VERSION} · KSL {KSL_VERSION}
                         </span>
                     </div>
                     <span className="block whitespace-nowrap text-xs text-muted-foreground">

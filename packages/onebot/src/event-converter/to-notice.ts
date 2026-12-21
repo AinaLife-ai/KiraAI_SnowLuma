@@ -231,6 +231,8 @@ export function convertFriendProfileLike(
         operator_id: event.operatorUin,
         operator_nick: event.operatorNick,
         times: event.times,
+        // Some clients read the liker's id as `user_id` (NapCat parity).
+        ...(event.operatorUin ? { user_id: event.operatorUin } : {}),
     });
 }
 

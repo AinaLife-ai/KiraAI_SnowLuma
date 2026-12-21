@@ -345,6 +345,23 @@ export class WebSocket extends EventEmitter {
         return this._isServer;
     }
 
+    /**
+     * Bytes queued in the kernel/stream write buffer but not yet flushed to the
+     * peer. Mirrors the WHATWG `bufferedAmount` accessor that `ws` exposes, so
+     * callers can detect a client that has stopped reading and would otherwise
+     * let the buffer grow without bound.
+     *
+     * `net.Socket#writableLength` is the authoritative in-process figure: it
+     * counts what `write()` has accepted but the OS has not yet drained. Zero
+     * once the socket is gone or not writable, which callers treat as "nothing
+     * to worry about".
+     */
+    get bufferedAmount(): number {
+        const sock = this._socket as unknown as { writableLength?: number };
+        const length = sock?.writableLength;
+        return typeof length === 'number' && Number.isFinite(length) && length > 0 ? length : 0;
+    }
+
     protected _bindSocket(): void {
         const sock = this._socket;
         sock.on('data', (chunk: Buffer) => this._onData(chunk));

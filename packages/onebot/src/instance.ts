@@ -46,6 +46,9 @@ import type { ApiResponse, JsonObject, JsonValue, MessageMeta, OneBotConfig } fr
 
 const moduleLog = createLogger('Event');
 
+/** Cap on the in-memory `file_id → file_hash` map (see rememberFileHash). */
+const FILE_HASH_CACHE_MAX = 4096;
+
 export class OneBotInstance {
     readonly uin: string;
 
@@ -85,6 +88,8 @@ export class OneBotInstance {
         reaction: false,
     };
 
+    /** Bounded file_id → file_hash cache (see rememberFileHash). */
+    private readonly fileHashes = new Map<string, string>();
     private readonly pids = new Set<number>();
     private online = true;
     private heartbeatTimer: NodeJS.Timeout | null = null;
@@ -156,6 +161,7 @@ export class OneBotInstance {
             messageIdResolver: createMessageIdResolver(this.messageStore),
             mediaSegmentSink: async (mediaType, element, data, isGroup, sessionId) =>
                 await mediaIndexer.remember(mediaType, element, data, isGroup, sessionId),
+            fileHashSink: (fileId, fileHash) => this.rememberFileHash(fileId, fileHash),
         };
         const ctx: OneBotInstanceContext = {
             uin: this.uin,
@@ -171,6 +177,7 @@ export class OneBotInstance {
             getUptimeMs: () => Math.max(0, Date.now() - this.startedAt),
             cacheMessageMeta: async (messageId, meta) =>
                 await this.cacheMessageMeta(messageId, meta),
+            lookupFileHash: (fileId) => this.lookupFileHash(fileId),
             dispatchEvent: (event, source = 'bridge', startedAt) =>
                 this.dispatchEvent(event, source, startedAt),
         };
@@ -779,6 +786,34 @@ export class OneBotInstance {
         }
 
         await this.messageStore.storeMeta(messageId, meta);
+    }
+
+    /** Bounded `file_id → file_hash` map filled while converting file segments
+     *  (see `fileHashSink`). File downloads happen within seconds of the client
+     *  seeing the segment, so an in-memory store is enough; the cap keeps a
+     *  long-lived process from growing without bound (oldest evicted first). */
+    rememberFileHash(fileId: string, fileHash: string): void {
+        if (!fileId || !fileHash) {
+            return;
+        }
+
+        this.fileHashes.delete(fileId);
+        this.fileHashes.set(fileId, fileHash);
+
+        while (this.fileHashes.size > FILE_HASH_CACHE_MAX) {
+            const oldest = this.fileHashes.keys().next();
+
+            if (oldest.done) {
+                break;
+            }
+
+            this.fileHashes.delete(oldest.value);
+        }
+    }
+
+    /** The hash recorded for a file id, if this instance has seen it. */
+    lookupFileHash(fileId: string): string {
+        return (fileId && this.fileHashes.get(fileId)) || '';
     }
 
     private makeLifecycleEvent(subType: 'connect' | 'enable' | 'disable'): JsonObject {

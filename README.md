@@ -30,6 +30,13 @@ OneBot v11 · WebUI · SDK · MCP
 >
 > **Disclaimer:** SnowLuma is independent of Tencent / QQ and is provided for study and research only, “as is” and without warranty.
 
+## KiraAI SnowLuma（KSL）改版
+
+本仓库是 KiraAI 适配分支：在保持上游功能的基础上合入 KiraAI 所需的协议端修正，
+并提供独立的内部版本号（`KSL`）与「检查更新 → 一键更新」（重启不掉进程注入）。
+版本号 = 上游基座（如 2.4.2）+ KSL 序号，发布 tag 形如 `v2.4.2-ksl.1`。
+详见 [KSL.md](KSL.md)。
+
 ## 核心能力
 
 | 场景 | 能力 |

@@ -17,6 +17,8 @@ WebSocketClient.Server = WebSocketServer;
 export const WebSocket: typeof WebSocketClient = WebSocketClient;
 export interface WebSocket extends EventEmitter {
     readonly readyState: number;
+    /** Bytes queued but not yet flushed to the peer (WHATWG-style). */
+    readonly bufferedAmount: number;
     readonly protocol: string;
     readonly extensions: string;
     send(

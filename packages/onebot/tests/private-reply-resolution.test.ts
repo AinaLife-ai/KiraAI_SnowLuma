@@ -194,7 +194,7 @@ describe('private quote identity (#618)', () => {
         const target = hashMessageIdInt32(500, peer, PRIVATE_NT_MESSAGE_EVENT);
         expect(getC2cLatestHistory).toHaveBeenCalledExactlyOnceWith('u_peer', 20, self, time + 1);
         expect(json.message).toEqual([
-            { type: 'reply', data: { id: String(target) } },
+            { type: 'reply', data: { id: String(target), content: 'actua…… text' } },
             { type: 'text', data: { text: 'new reply' } },
         ]);
         expect((await store.findEvent(target))?.message_id).toBe(target);
@@ -276,7 +276,7 @@ describe('private quote identity (#618)', () => {
         const json = await convertFriendMessage(converter, prepared as FriendMessage);
         expect((json.message as JsonObject[])[0]).toEqual({
             type: 'reply',
-            data: { id: String(target) },
+            data: { id: String(target), content: 'actua…… text' },
         });
         expect(getC2cLatestHistory).not.toHaveBeenCalled();
     });
@@ -298,7 +298,7 @@ describe('private quote identity (#618)', () => {
         const target = hashMessageIdInt32(500, peer, PRIVATE_NT_MESSAGE_EVENT);
         expect((json.message as JsonObject[])[0]).toEqual({
             type: 'reply',
-            data: { id: String(target) },
+            data: { id: String(target), content: 'actua…… text' },
         });
         expect((await store.findEvent(target))?.target_id).toBe(peer);
         expect(
@@ -381,7 +381,7 @@ describe('private quote identity (#618)', () => {
         const json = await convertFriendMessage(converter, prepared as FriendMessage);
         expect((json.message as JsonObject[])[0]).toEqual({
             type: 'reply',
-            data: { id: String(target) },
+            data: { id: String(target), content: 'actua…… text' },
         });
         expect((await store.findEvent(target))?.message).toEqual([
             { type: 'text', data: { text: 'actual quoted text' } },
@@ -416,7 +416,7 @@ describe('private quote identity (#618)', () => {
         const target = hashMessageIdInt32(500, peer, PRIVATE_NT_MESSAGE_EVENT);
         expect((json.message as JsonObject[])[0]).toEqual({
             type: 'reply',
-            data: { id: String(target) },
+            data: { id: String(target), content: 'actua…… text' },
         });
         expect(await store.findEvent(oldId)).toBeNull();
         expect((await store.findMeta(oldId))?.sequence).toBe(499);
@@ -458,7 +458,7 @@ describe('private quote identity (#618)', () => {
             const target = hashMessageIdInt32(500, peer, PRIVATE_NT_MESSAGE_EVENT);
             expect((dispatched[0]!.message as JsonObject[])[0]).toEqual({
                 type: 'reply',
-                data: { id: String(target) },
+                data: { id: String(target), content: 'actua…… text' },
             });
             expect(targets[0]?.message_id).toBe(target);
         } finally {

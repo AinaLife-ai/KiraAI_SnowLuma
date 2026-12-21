@@ -687,7 +687,10 @@ describe('convertEvent — message elements', () => {
             },
         );
 
-        expect(seg).toEqual({ type: 'reply', data: { id: '9999' } });
+        expect(seg).toEqual({
+            type: 'reply',
+            data: { id: '9999', content: 'quote…… text' },
+        });
         expect(calls[0]).toEqual([
             false,
             PEER_UIN,

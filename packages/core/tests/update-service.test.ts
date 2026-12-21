@@ -102,6 +102,26 @@ describe('update service', () => {
         expect(service.status()).toMatchObject({ version: '2.0.0+build.01' });
     });
 
+    it('compares KSL fork numbers for the same base version', async () => {
+        const download = vi.fn(async (directory: string, version: string, target: string) => {
+            await releaseFixture(path.join(directory, 'payload'), version, target);
+            await writeFile(path.join(directory, 'archive'), 'archive');
+        });
+        const service = await createUpdateService(root, '2.4.2-ksl.1', {
+            download,
+            isContainer: false,
+        });
+        // Same base, same fork number → not newer.
+        expect(() => service.start('2.4.2-ksl.1')).toThrow('正式版本');
+        expect(() => service.start('2.4.2')).toThrow('正式版本');
+        expect(() => service.start('2.4.1-ksl.9')).toThrow('正式版本');
+        // Same base, higher fork number → accepted.
+        service.start('2.4.2-ksl.2');
+        expect(service.status()).toMatchObject({ phase: 'downloading', version: '2.4.2-ksl.2' });
+        await vi.waitFor(() => expect(service.status().phase).toBe('ready'));
+        expect(download).toHaveBeenCalledWith(expect.any(String), '2.4.2-ksl.2', 'win32-x64');
+    });
+
     it('does not enable updates for a source checkout', async () => {
         const service = await createUpdateService(undefined, '1.0.0');
         expect(service.status().phase).toBe('unavailable');

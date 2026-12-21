@@ -1,6 +1,11 @@
 export const APP_NAME = 'SnowLuma';
 // Injected at build time by Vite from the monorepo root package.json.
-export { APP_VERSION } from '@snowluma/common/version';
+export {
+    APP_VERSION,
+    APP_RELEASE_VERSION,
+    KSL_VERSION,
+    KSL_VERSION_LABEL,
+} from '@snowluma/common/version';
 import type { UpdateSourceConfig } from '@snowluma/common/update-source';
 export type { UpdateSourceConfig } from '@snowluma/common/update-source';
 
@@ -28,10 +33,16 @@ export type UpdateStatus = { current: string } & (
 
 /** Update-availability info from `GET /api/update/check`. */
 export interface UpdateInfo {
-    /** The running build's version (no `v` prefix). */
+    /** The running build's upstream base version (no `v` prefix). */
     current: string;
-    /** Latest stable release version, or null if the check did not complete. */
+    /** The running build's KSL fork release number. */
+    currentKsl?: number;
+    /** Latest release version (`<base>-ksl.<n>`), or null if check failed. */
     latest: string | null;
+    /** Base version of the latest release, or null. */
+    latestBase?: string | null;
+    /** KSL number of the latest release (0 when the tag has no `-ksl.N`). */
+    latestKsl?: number | null;
     /** True only when `latest` is strictly newer than `current`. */
     hasUpdate: boolean;
     /** GitHub release page URL for the latest release. */

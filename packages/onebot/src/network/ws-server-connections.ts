@@ -16,6 +16,7 @@ import {
     parseRequestPath,
     rawDataToString,
     safeClose,
+    dropConnection,
     safeSend,
     safeSendAsync,
     startHeartbeat,
@@ -26,8 +27,29 @@ import {
 // unanswered — ~90s of total silence (see startHeartbeat for the +1-interval
 // timing). Any inbound frame resets the counter — see issue #208.
 const HEARTBEAT_INTERVAL_MS = 30_000;
-const HEARTBEAT_MAX_MISSED = 2;
-const HEARTBEAT_DEAD_AFTER_S = (HEARTBEAT_INTERVAL_MS * (HEARTBEAT_MAX_MISSED + 1)) / 1000;
+const HEARTBEAT_MAX_MISSED = 9;
+const HEARTBEAT_DEAD_AFTER_S = (HEARTBEAT_INTERVAL_MS * 10) / 1000;
+
+/**
+ * Outbound backpressure ceiling for one client's socket.
+ *
+ * Events are pushed with a fire-and-forget `send()` — correct for latency, but
+ * it means a client that stops reading (a stalled consumer, a paused process,
+ * a half-open link where only our write direction still works) leaves every
+ * subsequent event queued in the stream buffer. Nothing errors, nothing closes,
+ * and the connection silently falls further and further behind: the client
+ * eventually sees a burst of stale events, and any pong we send to its ping is
+ * stuck behind that same backlog — which is exactly how a keepalive timeout
+ * gets reported against a server that is doing nothing wrong.
+ *
+ * 16 MiB is deliberately far above any legitimate burst (a busy group produces
+ * kilobytes per second) and far below anything that would matter to memory, so
+ * crossing it means the peer genuinely stopped draining. Terminating is the
+ * *recovery* action, not a punishment: the client immediately reconnects on a
+ * fresh socket with an empty buffer and the backlog is dropped instead of
+ * replayed.
+ */
+const MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
 
 export type WsServerConnectionConfig = NetworkBase & { path?: string; role?: WsRole };
 
@@ -121,6 +143,20 @@ export class WsServerConnections {
                 continue;
             }
 
+            const buffered = connection.socket.bufferedAmount;
+
+            if (buffered > MAX_BUFFERED_BYTES) {
+                this.log.warn(
+                    '[%s] client send buffer piled up (%d bytes); terminating so it reconnects on a clean socket',
+                    this.name,
+                    buffered,
+                );
+                connection.stopHeartbeat();
+                this.connections.delete(connection.socket);
+                dropConnection(connection.socket, 1013, 'client too slow');
+                continue;
+            }
+
             const json = pickDispatchJson(payload, connection.options);
 
             if (json === null) {
@@ -168,11 +204,11 @@ export class WsServerConnections {
             { intervalMs: HEARTBEAT_INTERVAL_MS, maxMissed: HEARTBEAT_MAX_MISSED },
             () => {
                 this.log.warn(
-                    '[%s] client silent for ~%ds, terminating half-open connection',
+                    '[%s] client silent for ~%ds, closing half-open connection',
                     this.name,
                     HEARTBEAT_DEAD_AFTER_S,
                 );
-                socket.terminate();
+                dropConnection(socket, 1001, 'client silent');
             },
         );
         const connection: ForwardConnection = {

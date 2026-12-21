@@ -312,7 +312,9 @@ describe('custom replies inside merged forwards (#241)', () => {
                 true,
                 40004,
             ),
-        ).toEqual([{ type: 'reply', data: { id: expect.any(String) } }]);
+        ).toEqual([
+            { type: 'reply', data: { id: expect.any(String), content: 'quoted' } },
+        ]);
         await expect(
             parseMessage(
                 [

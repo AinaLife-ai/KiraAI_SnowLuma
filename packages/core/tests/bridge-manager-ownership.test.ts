@@ -372,7 +372,7 @@ describe('BridgeManager PID ownership', () => {
                 'bridge_sender_fact event=selected uin="10001" pid=101 previousPid=null',
                 'bridge_sender_fact event=selected uin="10001" pid=202 previousPid=101',
                 'bridge_sender_fact event=fallback uin="10001" detachedPid=202 fallbackPid=101',
-                'bridge_send_start serviceCmd="Test.NoSender" uin="10001" activePid=null timeoutMs=15000 length=2 body=00ff',
+                'bridge_send_start serviceCmd="Test.NoSender" uin="10001" activePid=null timeoutMs=8000 length=2 body=00ff',
                 expect.stringMatching(
                     /^bridge_send_terminal serviceCmd="Test\.NoSender" uin="10001" activePid=null outcome=dropped reason=no_sender length=2 body=00ff elapsedMs=\d+$/,
                 ),

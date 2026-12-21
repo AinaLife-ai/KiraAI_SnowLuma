@@ -19,6 +19,7 @@ const { FakeWebSocket, FakeWebSocketServer, servers } = vi.hoisted(() => {
         public readyState = 1; // OPEN
         public pings = 0;
         public terminated = false;
+        public closeCalled = false;
         send(_payload: string, cb?: (err?: Error | null) => void): void {
             cb?.(null);
         }
@@ -37,6 +38,7 @@ const { FakeWebSocket, FakeWebSocketServer, servers } = vi.hoisted(() => {
         close(): void {
             if (this.readyState < 2) {
                 this.readyState = 2;
+                this.closeCalled = true;
             }
         }
         simulatePong(): void {
@@ -74,7 +76,7 @@ import type { NetworkAdapterContext } from '../src/network/adapter';
 import type { WsServerNetwork } from '../src/types';
 
 const INTERVAL = 30_000;
-const MAX_MISSED = 2;
+const MAX_MISSED = 9;
 
 function ctx(): NetworkAdapterContext {
     return {
@@ -121,10 +123,15 @@ describe('WsServerAdapter — transport heartbeat (issue #208)', () => {
             expect(adapter.describeStatus().detail).toBe('1 个客户端');
 
             vi.advanceTimersByTime(INTERVAL * MAX_MISSED); // tolerated
+            expect(socket.closeCalled).toBe(false);
             expect(socket.terminated).toBe(false);
 
             vi.advanceTimersByTime(INTERVAL); // threshold crossed
-            expect(socket.terminated).toBe(true);
+            // A graceful close frame is sent first (so the peer sees a real
+            // close reason instead of a bare TCP reset) …
+            expect(socket.closeCalled).toBe(true);
+            socket.emit('close', 1001, 'client silent');
+            // … and once the peer/stack finishes the handshake the slot is freed.
             expect(adapter.describeStatus().detail).toBe('0 个客户端');
         } finally {
             vi.useRealTimers();

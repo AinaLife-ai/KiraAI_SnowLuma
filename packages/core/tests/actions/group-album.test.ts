@@ -75,7 +75,7 @@ describe('apis/group-album', () => {
 
         const [serviceCmd, requestBytes, timeoutMs] = bridge.sendRawPacket.mock.calls[0]!;
         expect(serviceCmd).toBe('QunAlbum.trpc.qzone.webapp_qun_media.QunMedia.GetAlbumList');
-        expect(timeoutMs).toBe(15000);
+        expect(timeoutMs).toBe(8000);
 
         const request = protobuf_decode<GroupAlbumListRequestWireOracle>(requestBytes);
         expect(request.seq).toBe(3331);

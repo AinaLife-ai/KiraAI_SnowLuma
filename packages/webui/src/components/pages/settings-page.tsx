@@ -1,4 +1,4 @@
-import { APP_VERSION } from '@/types';
+import { APP_VERSION, KSL_VERSION } from '@/types';
 import {
     createContext,
     useContext,
@@ -1929,7 +1929,7 @@ function UpdateGroup() {
             await runAction(
                 {
                     title: '正在检查更新',
-                    detail: `当前版本 v${APP_VERSION}`,
+                    detail: `当前版本 v${APP_VERSION} · KSL ${KSL_VERSION}`,
                     successTitle: '更新检查完成',
                     successDetail: (result) =>
                         result?.hasUpdate && result.latest
@@ -1996,7 +1996,8 @@ function UpdateGroup() {
                     )}
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
-                    当前 v{updateInfo.current} → 最新 v{latest}
+                    当前 v{updateInfo.current}
+                    {updateInfo.currentKsl ? ` · KSL ${updateInfo.currentKsl}` : ''} → 最新 v{latest}
                 </p>
                 {updateInfo.notes && (
                     <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">
@@ -2018,7 +2019,7 @@ function UpdateGroup() {
         <Group title="软件更新" icon={Sparkles}>
             <SettingRow label="当前版本" layout="inline">
                 <code className="rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs tabular-nums">
-                    v{APP_VERSION}
+                    v{APP_VERSION} · KSL {KSL_VERSION}
                 </code>
             </SettingRow>
             <SettingRow label="检查更新">
@@ -2088,7 +2089,7 @@ function AboutPanel() {
                         <div className="flex items-center gap-2">
                             <span className="text-2xl font-semibold tracking-tight">SnowLuma</span>
                             <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-meta text-primary tabular-nums">
-                                v{APP_VERSION}
+                                v{APP_VERSION} · KSL {KSL_VERSION}
                             </span>
                         </div>
                         <p className="text-sm text-muted-foreground">

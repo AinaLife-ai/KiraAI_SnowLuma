@@ -337,19 +337,36 @@ function decodeProfileLike(ctx: MsgPushContext): QQEventVariant[] {
 
     const msg = tip.content?.msg;
     const detail = msg?.detail;
-    const operatorUin = Number(detail?.uin ?? 0n);
+    // NapCat does not drop a profile-like when the payload has no usable
+    // operator id. Keep the event too: QQ增强2 can still show a generic
+    // "someone liked your profile" notification in a real session.
+    const operatorUin =
+        Number(detail?.uin ?? 0n) ||
+        ctx.fromUin ||
+        ctx.identity.findUinByUid(ctx.fromUid) ||
+        0;
+    const operatorNick =
+        detail?.nickname || (ctx.identity.findUserProfile(operatorUin)?.nickname ?? '');
+    const times =
+        Number.parseInt((detail?.txt ?? '').match(/\d+/)?.[0] ?? '0', 10) ||
+        Number(msg?.times ?? 0) ||
+        0;
 
     if (!operatorUin) {
-        return [];
+        unknownLog.info(
+            'profile_like missing operator uin (fromUin=%d fromUid=%s nick=%s)',
+            ctx.fromUin,
+            ctx.fromUid,
+            operatorNick,
+        );
     }
 
-    const times = Number.parseInt((detail?.txt ?? '').match(/\d+/)?.[0] ?? '0', 10) || 0;
     const ev: FriendProfileLikeEvent = {
         kind: 'friend_profile_like',
         time: msg?.time || ctx.head.timestamp,
         selfUin: ctx.selfUin,
         operatorUin,
-        operatorNick: detail?.nickname ?? '',
+        operatorNick,
         times,
     };
     return [ev];

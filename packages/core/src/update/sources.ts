@@ -1,11 +1,11 @@
-import { APP_VERSION } from '@snowluma/common/version';
+import { KSL_RELEASE_TAG, KSL_REPO } from '@snowluma/common/version';
 import { readRuntimeConfig, updateRuntimeConfig } from '@snowluma/common/runtime';
 import {
     normalizeUpdateSourceConfig,
     type UpdateSourceConfig,
 } from '@snowluma/common/update-source';
 
-export const RELEASE_ROOT = 'https://github.com/SnowLuma/SnowLuma/releases';
+export const RELEASE_ROOT = `https://github.com/${KSL_REPO}/releases`;
 export const DEFAULT_UPDATE_SOURCE: UpdateSourceConfig = {
     mode: 'auto',
     mirror: '',
@@ -59,7 +59,7 @@ export async function testUpdateSources(value: unknown): Promise<MirrorProbeResu
     ];
     const target = process.platform === 'win32' ? 'win-x64' : `linux-${process.arch}`;
     const extension = process.platform === 'win32' ? 'zip' : 'tar.gz';
-    const probeUrl = `${RELEASE_ROOT}/download/v${APP_VERSION}/SnowLuma-v${APP_VERSION}-${target}-lite.${extension}`;
+    const probeUrl = `${RELEASE_ROOT}/download/${KSL_RELEASE_TAG}/SnowLuma-${KSL_RELEASE_TAG}-${target}-lite.${extension}`;
     const results = await Promise.all(
         mirrors.map(async (mirror): Promise<MirrorProbeResult> => {
             const start = performance.now();

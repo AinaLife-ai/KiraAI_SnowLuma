@@ -19,6 +19,8 @@ import {
 
 const moduleLog = createLogger('OneBot.WS-Client');
 const DEFAULT_RECONNECT_INTERVAL_MS = 5000;
+const RECONNECT_MAX_EXPONENT = 6;
+const RECONNECT_MAX_INTERVAL_MS = 300_000;
 // Transport-level keepalive: ping every 30s, declare the link dead only after 2
 // consecutive pings go unanswered — ~90s of total silence (see startHeartbeat
 // for the +1-interval timing). Conservative on purpose so transient jitter/GC
@@ -39,6 +41,7 @@ export class WsClientAdapter extends IOneBotNetworkAdapter<WsClientNetwork> {
     // closure in connect() still owns the #97 stale-socket case; this is idempotent
     // with it (both call the same stop).
     private heartbeatStop: (() => void) | null = null;
+    private reconnectAttempts = 0;
 
     constructor(name: string, config: WsClientNetwork, ctx: NetworkAdapterContext) {
         super(name, config, ctx, moduleLog);
@@ -187,6 +190,7 @@ export class WsClientAdapter extends IOneBotNetworkAdapter<WsClientNetwork> {
             }
 
             this.connected = true;
+            this.reconnectAttempts = 0;
             this.log.info('[%s] connected %s', this.name, this.config.url);
             this.sendBootstrapMetaEvents(socket);
             // Only meaningful once OPEN — ping() no-ops before the handshake completes.
@@ -290,10 +294,29 @@ export class WsClientAdapter extends IOneBotNetworkAdapter<WsClientNetwork> {
             return;
         }
 
-        const interval = Math.max(
+        const base = Math.max(
             1000,
             this.config.reconnectIntervalMs ?? DEFAULT_RECONNECT_INTERVAL_MS,
         );
+        // Exponential backoff with full jitter: a QQ/OneBot peer that is down for
+        // maintenance should not be retried every few seconds forever, and a
+        // fleet of clients reconnecting after a restart should not stampede in
+        // lockstep.
+        const exponent = Math.min(this.reconnectAttempts, RECONNECT_MAX_EXPONENT);
+        const ceiling = Math.min(base * 2 ** exponent, RECONNECT_MAX_INTERVAL_MS);
+        const interval = base + Math.floor(Math.random() * Math.max(1, ceiling - base));
+        this.reconnectAttempts += 1;
+
+        if (interval > base) {
+            this.log.info(
+                '[%s] reconnect attempt %d scheduled in %dms (backoff ceiling %dms)',
+                this.name,
+                this.reconnectAttempts,
+                interval,
+                ceiling,
+            );
+        }
+
         const timer = setTimeout(() => {
             this.reconnectTimer = null;
 

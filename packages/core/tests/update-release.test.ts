@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateSourceConfig } from '@snowluma/common/update-source';
+import { KSL_REPO } from '@snowluma/common/version';
 import {
     assetName,
     fetchRelease,
@@ -8,11 +9,10 @@ import {
 } from '../src/update/release';
 
 const direct: UpdateSourceConfig = { mode: 'direct', mirror: '', mirrors: [] };
-const latest =
-    '<meta property="og:url" content="https://github.com/SnowLuma/SnowLuma/releases/tag/v2.0.1">';
+const latest = `<meta property="og:url" content="https://github.com/${KSL_REPO}/releases/tag/v2.0.1">`;
 const digest = `sha256:${'a'.repeat(64)}`;
 const name = assetName('2.0.1', 'win32-x64');
-const row = `<li><a href="/SnowLuma/SnowLuma/releases/download/v2.0.1/${name}">${name}</a><clipboard-copy value="${digest}"></clipboard-copy></li>`;
+const row = `<li><a href="/${KSL_REPO}/releases/download/v2.0.1/${name}">${name}</a><clipboard-copy value="${digest}"></clipboard-copy></li>`;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,7 +20,7 @@ describe('existing GitHub release pages', () => {
     it('reads the canonical stable release without a new metadata asset', () => {
         expect(parseLatestReleasePage(latest)).toEqual({
             tag_name: 'v2.0.1',
-            html_url: 'https://github.com/SnowLuma/SnowLuma/releases/tag/v2.0.1',
+            html_url: `https://github.com/${KSL_REPO}/releases/tag/v2.0.1`,
         });
         expect(parseLatestReleasePage(latest.replace('https://github.com', '')).tag_name).toBe(
             'v2.0.1',
@@ -30,7 +30,7 @@ describe('existing GitHub release pages', () => {
     it.each([
         '<html>please sign in</html>',
         latest.replace('github.com', 'unrelated.example'),
-        latest.replace('/SnowLuma/SnowLuma/', '/other/project/'),
+        latest.replace(`/${KSL_REPO}/`, '/other/project/'),
         latest.replace('v2.0.1', 'v02.0.1'),
         latest.replace('v2.0.1', 'v2.0.1-rc.1'),
     ])('rejects non-release or invalid version pages', (html) => {
@@ -66,8 +66,8 @@ describe('existing GitHub release pages', () => {
             data: { tag_name: 'v2.0.1' },
         });
         expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-            'https://api.github.com/repos/SnowLuma/SnowLuma/releases/latest',
-            'https://github.com/SnowLuma/SnowLuma/releases/latest',
+            `https://api.github.com/repos/${KSL_REPO}/releases/latest`,
+            `https://github.com/${KSL_REPO}/releases/latest`,
         ]);
     });
 
@@ -102,7 +102,7 @@ describe('existing GitHub release pages', () => {
 
     it('keeps direct release lookup when the pinned download mirror cannot serve pages', async () => {
         const fetchMock = vi.fn<typeof fetch>(async (url) =>
-            String(url) === 'https://github.com/SnowLuma/SnowLuma/releases/latest'
+            String(url) === `https://github.com/${KSL_REPO}/releases/latest`
                 ? new Response(latest)
                 : new Response('blocked', { status: 403 }),
         );

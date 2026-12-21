@@ -15,6 +15,7 @@ import { getVideoSourceSize, MAX_VIDEO_SIZE } from '@snowluma/protocol/highway/v
 import { guessFileNameFromUrl } from '@snowluma/protocol/highway/utils';
 import type { MessageSendResult } from '../api-handler';
 import { convertEvent, elementsToOneBotSegments, type ConverterContext } from '../event-converter';
+import { flattenForwardSegments } from './forward-flatten';
 import { applyMessageIdResolver } from '../event-converter/utils';
 import { segmentsToRawMessage } from '../helper/cq';
 import { persistHistoryEvent, toHistoryInt } from '../history-persistence';
@@ -2004,6 +2005,14 @@ async function enrichForForward(
     return element;
 }
 
+/**
+ * KiraAI compatibility switch (ported from the KiraAI SnowLuma 1.14.20 fork):
+ * when true, nested merged-forward cards inside forward nodes are expanded
+ * into indented text lines (see ./forward-flatten). Off by default so the
+ * message keeps its structured `forward` segments.
+ */
+const FLATTEN_NESTED_FORWARD = false;
+
 export async function getForwardMessage(
     ref: OneBotInstanceContext,
     resId: string,
@@ -2020,13 +2029,18 @@ export async function getForwardMessage(
         // resolvers the segments come back with raw, rkey-less download URLs —
         // exactly issue #74 (`/get_forward_msg` image url 缺少 rkey). Image rkey
         // re-signing is scene-aware via the appid in the URL (see instance-rkey).
-        const segments = await elementsToOneBotSegments(
+        const nodeSegments = await elementsToOneBotSegments(
             ref.converterCtx,
             node.elements,
             isGroup,
             sessionId,
             { includeReplyContent: true },
         );
+        // KiraAI (and other plain-text consumers) cannot resolve a nested
+        // forward id on its own; optionally expand it in place.
+        const segments = FLATTEN_NESTED_FORWARD
+            ? await flattenForwardSegments(ref, nodeSegments, 0, { seen: new Set([resId]) })
+            : nodeSegments;
 
         const sender: JsonObject = {
             user_id: node.userUin,

@@ -226,13 +226,21 @@ function decodeLightAppCard(
     };
 
     if (card.app === 'com.tencent.multimsg') {
-        const detail = card.meta?.detail ?? {};
-        const resId = typeof detail.resid === 'string' ? detail.resid : '';
+        const detail: { resid?: unknown; uniseq?: unknown } = card.meta?.detail ?? {};
+        const resId =
+            typeof detail.resid === 'string'
+                ? detail.resid
+                : typeof detail.resid === 'number'
+                  ? String(detail.resid)
+                  : '';
         const uniseq = typeof detail.uniseq === 'string' ? detail.uniseq : '';
+        // Some senders omit resid and only carry the uuid; the piggybacked
+        // inner layer is keyed by it, so treat it as the forward id.
+        const forwardId = resId || uniseq;
 
-        if (resId) {
+        if (forwardId) {
             return {
-                element: { type: 'forward', resId, forwardUuid: uniseq || undefined },
+                element: { type: 'forward', resId: forwardId, forwardUuid: uniseq || undefined },
                 error: null,
                 inputBytes: data.length,
                 budgetBytes: decoded.budgetBytes,

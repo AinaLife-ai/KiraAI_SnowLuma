@@ -4,7 +4,6 @@ import tls from 'node:tls';
 import crypto from 'node:crypto';
 import { URL } from 'node:url';
 import type { Socket } from 'node:net';
-import native from './native';
 import {
     type AcceptedPerMessageDeflate,
     type PerMessageDeflateConfig,
@@ -62,10 +61,17 @@ export interface WebSocketClientOptions {
     maxPayload?: number;
     perMessageDeflate?: boolean | PerMessageDeflateConfig;
     headers?: Record<string, string>;
+    /** Handshake watchdog: abort the connect if no 101 arrives within this
+     *  many milliseconds. 0 disables it (default 15s). */
+    connectTimeoutMs?: number;
     socketOptions?: net.NetConnectOpts | tls.ConnectionOptions;
     // Convenience: any TLS option also accepted at top-level (mirrors the `ws` API).
     [key: string]: unknown;
 }
+
+/** Default connect/handshake timeout — generous enough for a WAN round trip
+ *  plus a TLS handshake, short enough that a dead peer is retried promptly. */
+const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
 
 export class WebSocketClient extends EventEmitter {
     static readonly CONNECTING = 0;
@@ -93,6 +99,7 @@ export class WebSocketClient extends EventEmitter {
     private _handshakeBuf: Buffer = Buffer.alloc(0);
     private _wsKey: string;
     private _expectedAccept: string;
+    private _connectTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(
         address: string,
@@ -129,7 +136,10 @@ export class WebSocketClient extends EventEmitter {
         // Generate random 16-byte Sec-WebSocket-Key per RFC 6455 §4.1.
         const keyBytes = crypto.randomBytes(16);
         this._wsKey = keyBytes.toString('base64');
-        this._expectedAccept = native.computeAcceptKey(this._wsKey);
+        this._expectedAccept = crypto
+            .createHash('sha1')
+            .update(this._wsKey + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+            .digest('base64');
 
         const connectOpts: net.NetConnectOpts & tls.ConnectionOptions = {
             host,
@@ -192,10 +202,52 @@ export class WebSocketClient extends EventEmitter {
         this._socket.on('data', (chunk: Buffer) => this._onHandshakeData(chunk));
         this._socket.on('error', (err: Error) => this._onEarlyError(err));
         this._socket.on('close', () => this._onEarlyClose());
+
+        const connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+
+        if (connectTimeoutMs > 0 && this._readyState === CONNECTING) {
+            this._connectTimer = setTimeout(() => {
+                this._connectTimer = null;
+
+                if (this._readyState !== CONNECTING) {
+                    return;
+                }
+
+                this._onEarlyError(
+                    new Error(
+                        `WebSocket handshake timed out after ${connectTimeoutMs}ms (${address})`,
+                    ),
+                );
+
+                try {
+                    this._socket.destroy();
+                } catch {
+                    /* noop */
+                }
+            }, connectTimeoutMs);
+            this._connectTimer.unref?.();
+        }
+    }
+
+    /** Clear the connect watchdog once the phase is over (success or failure). */
+    private _clearConnectTimer(): void {
+        if (!this._connectTimer) {
+            return;
+        }
+
+        clearTimeout(this._connectTimer);
+        this._connectTimer = null;
     }
 
     get readyState(): number {
         return this._ws ? this._ws.readyState : this._readyState;
+    }
+
+    /** Bytes queued but not yet flushed to the peer (see the internal
+     *  WebSocket's equivalent accessor). Zero before the socket exists or once
+     *  it is gone. */
+    get bufferedAmount(): number {
+        return this._ws ? this._ws.bufferedAmount : 0;
     }
 
     private _onHandshakeData(chunk: Buffer): void {
@@ -283,6 +335,7 @@ export class WebSocketClient extends EventEmitter {
         this._ws.on('error', (e: Error) => this.emit('error', e));
 
         this.emit('upgrade', parsed);
+        this._clearConnectTimer();
         this.emit('open');
 
         if (rest.length > 0) {
@@ -307,6 +360,7 @@ export class WebSocketClient extends EventEmitter {
             return;
         }
 
+        this._clearConnectTimer();
         this._stopHandshake(err);
         this.emit('error', err);
     }
@@ -316,6 +370,7 @@ export class WebSocketClient extends EventEmitter {
             return;
         }
 
+        this._clearConnectTimer();
         this._stopHandshake(new Error('WebSocket closed before handshake completed'));
         this._readyState = CLOSED;
         this.emit('close', 1006, '');
@@ -339,6 +394,7 @@ export class WebSocketClient extends EventEmitter {
             return;
         }
 
+        this._clearConnectTimer();
         this._readyState = CLOSING;
         this._handshakeBuf = Buffer.alloc(0);
         this._failPendingSends(err);

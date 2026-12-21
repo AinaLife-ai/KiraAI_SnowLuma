@@ -12,7 +12,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { LoginWaves } from '@/components/login-waves';
 import { useTheme } from '@/contexts/ThemeContext';
 import { cn } from '@/lib/utils';
-import { APP_NAME, APP_VERSION } from '@/types';
+import { APP_NAME, APP_VERSION, KSL_VERSION } from '@/types';
 import { parseSecondFactor } from '@/lib/totp-second-factor';
 
 interface LoginPageProps {
@@ -325,7 +325,7 @@ function LoginBrand({ subtitle }: { subtitle: string }) {
                 <div className="flex items-center justify-center gap-2">
                     <span className="text-2xl font-semibold tracking-tight">{APP_NAME}</span>
                     <span className="rounded-full bg-primary/10 px-1.5 py-0.5 font-mono text-micro text-primary tabular-nums">
-                        v{APP_VERSION}
+                        v{APP_VERSION} · KSL {KSL_VERSION}
                     </span>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>

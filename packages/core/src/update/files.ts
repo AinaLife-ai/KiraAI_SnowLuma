@@ -38,6 +38,8 @@ export async function updateDirectory(root: string, temporaryRoot = os.tmpdir())
 
 export interface ReleaseManifest {
     version: string;
+    /** KSL fork release number (absent in upstream-only packages). */
+    ksl?: number;
     target: string;
     entries: string[];
 }
@@ -115,7 +117,18 @@ export async function readManifest(root: string): Promise<ReleaseManifest> {
         throw new Error('更新包清单无效');
     }
 
-    return { version: value.version, target: value.target, entries: value.entries };
+    const ksl = 'ksl' in value && value.ksl !== undefined ? value.ksl : undefined;
+
+    if (ksl !== undefined && (!Number.isSafeInteger(ksl) || (ksl as number) < 0)) {
+        throw new Error('更新包清单无效');
+    }
+
+    return {
+        version: value.version,
+        ...(ksl === undefined ? {} : { ksl: ksl as number }),
+        target: value.target,
+        entries: value.entries,
+    };
 }
 
 async function checkEntryTypes(root: string, entries: string[]): Promise<void> {
@@ -269,5 +282,5 @@ export async function applyPendingUpdate(root: string): Promise<string | null> {
     }
 
     await rm(directory, { recursive: true });
-    return next.version;
+    return next.ksl && next.ksl > 0 ? `${next.version}-ksl.${next.ksl}` : next.version;
 }

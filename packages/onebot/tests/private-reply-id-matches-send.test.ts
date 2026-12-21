@@ -92,7 +92,9 @@ describe('private reply id matches send receipt (#417, #433)', () => {
             ],
         };
         const json = await convertFriendMessage(ctx, event);
-        expect(json.message).toEqual([{ type: 'reply', data: { id: '101' } }]);
+        expect(json.message).toEqual([
+            { type: 'reply', data: { id: '101', content: 'the q…… text' } },
+        ]);
     });
 
     it.each([
