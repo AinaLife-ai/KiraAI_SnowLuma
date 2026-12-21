@@ -13,9 +13,12 @@
 | 发布 tag | `v<基座>-ksl.<KSL>` | `v2.4.2-ksl.1` | `KSL_RELEASE_TAG` |
 | 界面显示 | `v2.4.2 · KSL 1` | — | 侧栏 / 设置 / 关于 / 登录页 |
 
-- 发版只需两步：① 需要同步上游时更新 `package.json` 的 `version` 与源码；② 改完分支修复后把
-  `KSL_VERSION` 加 1，然后打 tag `v<基座>-ksl.<KSL>`（例如 `v2.4.2-ksl.2`）推送即可触发
-  `.github/workflows/release.yml` 构建发行包（**KSL tag 以正式版发布，会被 `/releases/latest` 看到**）。
+- 发版全自动：改完分支修复后把 `KSL_VERSION` 加 1（同步上游时再改 `package.json` 的 `version`），
+  合并到 `main` 即可 —— `.github/workflows/ksl-auto-release.yml` 会计算
+  `v<基座>-ksl.<KSL>`、在该 commit 上打 tag 并派发 `Build and Release` 构建发行包；
+  已有同 tag 的 Release 时自动跳过（幂等）。也可手动 `git tag v<基座>-ksl.<KSL> && git push origin <tag>`
+  （同样触发 `release.yml`）。**KSL tag 以正式版发布，会被 `/releases/latest` 看到**。
+  需要仓库 Settings → Actions 允许 workflow 读写（Workflow permissions → Read and write）。
 - 版本比较：先比基座 SemVer，基座相同再比 KSL 序号 —— 所以「同基座的 KSL 2 修补」和
   「升到新基座的 KSL 1」都能被客户端正确识别为更新。
 

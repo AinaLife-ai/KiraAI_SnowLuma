@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  # KSL fork: ksl-auto-release.yml dispatches this workflow with `--ref <tag>`
+  # after auto-tagging a main push (workflow_dispatch is exempt from the
+  # GITHUB_TOKEN anti-loop rule).
+  workflow_dispatch:
 
 permissions:
   contents: write
