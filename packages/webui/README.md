@@ -85,7 +85,7 @@ Malformed stream data is reported; a debug stream invocation fails instead of si
 Process cards use QQ's local account data before injection and the hook's confirmed
 identity after login. Missing local data means the account is unknown. It does not
 prove that QQ is signed out, and local detection alone never marks a bridge online.
-The manual login probe and `/api/processes/:pid/probe-login` endpoint are removed.
+The manual login probe (`探测登录`, `GET /api/processes/:pid/probe-login`) is restored by the KSL fork: it asks QQ's local Ptlogin quick-login ports for the logged-in account and never marks a bridge online by itself.
 
 Linux resolves data roots from each QQ process's `XDG_CONFIG_HOME` or `HOME`.
 Windows uses the bundled addon’s `getFileHoldersAsync` to find the process holding

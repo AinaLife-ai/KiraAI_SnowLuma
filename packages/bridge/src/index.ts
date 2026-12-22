@@ -8,6 +8,7 @@ export {
     type HookProcessStatus,
 } from './hook-manager';
 export { type AccountLoginState, type LocalAccount } from './qq-account';
+export { type QqPortLoginInfo } from './qq-login-probe';
 export {
     getRuntimeIntegrity,
     hasLowProcessIntegrity,

@@ -70,7 +70,12 @@ KSL 2.4.2 已内置 **NapCat 兼容的分块流式上传** `upload_file_stream`�
      排队超过 60 秒仍没轮到会直接放行（避免一个卡死的迁移把其它账号永远挡住）。
 2. 无行为变化：迁移结果、进度显示、重试逻辑都与之前一致；只是不再白白拉起 Worker。
    创建 Worker 本身失败（例如内存仍不足）时按「迁移失败」上报并释放队列槽位，不会卡住其它账号。
-3. 测试稳定性：`packages/bridge/tests/qq-account-watch.integration.test.ts` 的 `vi.waitFor` 超时
+3. **恢复 1.14.x 的「探测登录」**：进程卡片新增「探测登录」按钮（`GET /api/processes/:pid/probe-login`）。
+   向 QQ 进程的本地 Ptlogin 快速登录端口（4301–4310）查询当前登录账号（`pt_get_uins`），
+   结果只表示账号身份已识别，协议会话是否就绪仍以进程状态为准。与 2.x 的「本地账号数据识别」互补：
+   本地 login.db 读不出/还没注入时也能看到账号。逻辑与 1.14.x 完全一致（含超时、进程数判定、
+   odd/even 端口、两次取样去重），只是接进 2.x 的 `HookManager` 与 WebUI。
+4. 测试稳定性：`packages/bridge/tests/qq-account-watch.integration.test.ts` 的 `vi.waitFor` 超时
    从默认 1s 放宽到 5s（Linux CI 负载高时 fs.watch 事件 + 250ms 防抖会超过 1s，导致 Build and Release
    的 preflight 偶发失败）。
 
