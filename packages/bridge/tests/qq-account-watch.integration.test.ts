@@ -32,14 +32,19 @@ describe.skipIf(process.platform !== 'win32' && process.platform !== 'linux')(
             return changed;
         }
 
+        // fs.watch delivery + the watcher's 250ms debounce can exceed vitest's
+        // 1s default on a loaded CI runner; give the filesystem events room.
+        const waitForChange = (assertion: () => void) =>
+            vi.waitFor(assertion, { timeout: 5000, interval: 25 });
+
         it('observes database and WAL changes while ignoring message data and SHM', async () => {
             const dbPath = path.join(root, 'login.db');
             const changed = subscribe([dbPath, dbPath]);
             await writeFile(dbPath, 'login');
-            await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+            await waitForChange(() => expect(changed).toHaveBeenCalled());
             const afterDatabase = changed.mock.calls.length;
             await writeFile(`${dbPath}-wal`, 'wal');
-            await vi.waitFor(() =>
+            await waitForChange(() =>
                 expect(changed.mock.calls.length).toBeGreaterThan(afterDatabase),
             );
             const afterWal = changed.mock.calls.length;
@@ -55,19 +60,19 @@ describe.skipIf(process.platform !== 'win32' && process.platform !== 'linux')(
             const changed = subscribe();
             await writeFile(path.join(root, 'replacement'), 'replacement');
             await rename(path.join(root, 'replacement'), dbPath);
-            await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+            await waitForChange(() => expect(changed).toHaveBeenCalled());
             const afterReplacement = changed.mock.calls.length;
             await writeFile(dbPath, 'updated');
-            await vi.waitFor(() =>
+            await waitForChange(() =>
                 expect(changed.mock.calls.length).toBeGreaterThan(afterReplacement),
             );
             const afterUpdate = changed.mock.calls.length;
             await writeFile(`${dbPath}-wal`, 'wal');
-            await vi.waitFor(() => expect(changed.mock.calls.length).toBeGreaterThan(afterUpdate));
+            await waitForChange(() => expect(changed.mock.calls.length).toBeGreaterThan(afterUpdate));
             const afterWal = changed.mock.calls.length;
             await rm(`${dbPath}-wal`);
             await writeFile(`${dbPath}-wal`, 'new wal');
-            await vi.waitFor(() => expect(changed.mock.calls.length).toBeGreaterThan(afterWal));
+            await waitForChange(() => expect(changed.mock.calls.length).toBeGreaterThan(afterWal));
         });
 
         it('starts watching login data created after QQ process discovery', async () => {
@@ -75,10 +80,10 @@ describe.skipIf(process.platform !== 'win32' && process.platform !== 'linux')(
             const changed = subscribe([dbPath]);
             await mkdir(path.dirname(dbPath), { recursive: true });
             await writeFile(dbPath, 'initial');
-            await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+            await waitForChange(() => expect(changed).toHaveBeenCalled());
             const afterDatabase = changed.mock.calls.length;
             await writeFile(`${dbPath}-wal`, 'login');
-            await vi.waitFor(() =>
+            await waitForChange(() =>
                 expect(changed.mock.calls.length).toBeGreaterThan(afterDatabase),
             );
         });

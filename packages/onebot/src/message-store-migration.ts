@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { SqliteDatabase, type SqliteStatement } from '@snowluma/sqlite';
 import { openSqliteDb } from './sqlite-open';
 
@@ -376,6 +377,59 @@ export async function inspectMessageStoreMigration(
         return { phase: total === 0 ? 'complete' : 'migrating', processed: 0, total };
     } finally {
         await db.close();
+    }
+}
+
+/**
+ * Cheap, read-only check: is this account's message database already fully migrated?
+ *
+ * The migration Worker (a fresh V8 isolate, tens of MB) is spawned on every login even
+ * when there is nothing left to do; on a multi-account machine a burst of logins then
+ * spawns several isolates at once and can OOM the whole process. Callers use this to
+ * skip the Worker entirely in the steady state.
+ *
+ * Returns false on any doubt (missing file/table, unreadable db) so the caller falls
+ * back to the normal Worker path.
+ */
+export async function isMessageStoreMigrationComplete(dbPath: string): Promise<boolean> {
+    const file = dbPath.replace(/\.json$/, '.db');
+
+    if (!fs.existsSync(file)) {
+        return false;
+    }
+
+    const db = openSqliteDb(file);
+
+    try {
+        const messageState = (await db
+            .prepare(
+                `
+      SELECT phase
+      FROM message_store_migration_state
+      WHERE name = ?
+    `,
+            )
+            .get(MIGRATION_NAME)) as { phase: string } | undefined;
+
+        if (messageState?.phase !== 'complete') {
+            return false;
+        }
+
+        const mediaState = (await db
+            .prepare(
+                `
+      SELECT phase
+      FROM media_migration_state
+      WHERE id = 1
+    `,
+            )
+            .get()) as { phase: string } | undefined;
+
+        return mediaState?.phase === 'complete';
+    } catch {
+        return false;
+    } finally {
+        await db.close().catch(() => undefined);
     }
 }
 

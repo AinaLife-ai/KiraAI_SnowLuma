@@ -58,6 +58,22 @@ KSL 2.4.2 已内置 **NapCat 兼容的分块流式上传** `upload_file_stream`�
   起改为**分片解码直写磁盘**（降低峰值内存）；WS 单连接事件背压阈值由 16 MiB 提升到 64 MiB
   （环境变量 `SNOWLUMA_WS_MAX_BUFFERED_BYTES` 可调），避免正常大数据突发误杀连接。
 
+## ksl.4（基于上游 v2.4.2）
+
+1. **修复多账号同时登录 / 重连时进程 V8 OOM 崩溃**
+   （`Fatal JavaScript out of memory: MemoryChunk allocation failed during deserialization`）。
+   根因：每个账号登录时都会为「消息库迁移」拉起一个 `worker_threads` Worker（= 一个新的 V8 isolate），
+   即使该账号的库早已迁移完成、根本无事可做。多账号同一秒重连 → 多个 isolate 同时分配 → 低内存机器直接崩。
+   - **快速通道**：账号库已迁移完（`message_store_migration_state` 与 `media_migration_state` 都是
+     `complete`）时**不再创建 Worker**，直接进入正常会话启动；
+   - **并发闸门**：仍需迁移时，全局同一时刻最多只跑 1 个迁移 Worker，其余排队（避免 N 个 isolate 同时分配）；
+     排队超过 60 秒仍没轮到会直接放行（避免一个卡死的迁移把其它账号永远挡住）。
+2. 无行为变化：迁移结果、进度显示、重试逻辑都与之前一致；只是不再白白拉起 Worker。
+   创建 Worker 本身失败（例如内存仍不足）时按「迁移失败」上报并释放队列槽位，不会卡住其它账号。
+3. 测试稳定性：`packages/bridge/tests/qq-account-watch.integration.test.ts` 的 `vi.waitFor` 超时
+   从默认 1s 放宽到 5s（Linux CI 负载高时 fs.watch 事件 + 250ms 防抖会超过 1s，导致 Build and Release
+   的 preflight 偶发失败）。
+
 ## ksl.3（基于上游 v2.4.2）
 
 1. **修复「更新包版本或平台不匹配」（ksl.1/ksl.2 无法一键升到新版本）**：`
