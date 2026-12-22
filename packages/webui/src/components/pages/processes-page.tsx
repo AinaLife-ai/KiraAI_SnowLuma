@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { AlertCircle, Cpu, Loader2, RefreshCw, Unplug } from 'lucide-react';
+import { AlertCircle, Cpu, Eye, Loader2, RefreshCw, Unplug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { ProcessProbeDialog } from '@/components/process-probe-dialog';
 import { SkeletonSwap } from '@/components/interior/skeleton-swap';
 import { cn } from '@/lib/utils';
 import type { HookProcessInfo } from '@/types';
@@ -70,6 +71,7 @@ export function ProcessesPage() {
         pid: number;
         name: string;
     } | null>(null);
+    const [probeDialog, setProbeDialog] = useState<{ pid: number; name: string } | null>(null);
     const sortKey = pages.processesSort;
     const sorted = useMemo(() => {
         const arr = [...processList];
@@ -283,6 +285,19 @@ export function ProcessesPage() {
                                                     </div>
                                                 </div>
                                                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            setProbeDialog({
+                                                                pid: proc.pid,
+                                                                name:
+                                                                    proc.name || `PID ${proc.pid}`,
+                                                            })
+                                                        }
+                                                    >
+                                                        <Eye className="size-3.5" /> 探测登录
+                                                    </Button>
                                                     {showRefresh && (
                                                         <Button
                                                             size="icon"
@@ -367,6 +382,25 @@ export function ProcessesPage() {
                     }
                 }}
             />
+
+            {probeDialog && (
+                <ProcessProbeDialog
+                    pid={probeDialog.pid}
+                    processName={probeDialog.name}
+                    open={!!probeDialog}
+                    onOpenChange={(open) => !open && setProbeDialog(null)}
+                    onLoad={() => {
+                        if (probeDialog) {
+                            setConfirm({
+                                kind: 'load',
+                                pid: probeDialog.pid,
+                                name: probeDialog.name,
+                            });
+                            setProbeDialog(null);
+                        }
+                    }}
+                />
+            )}
         </div>
     );
 }

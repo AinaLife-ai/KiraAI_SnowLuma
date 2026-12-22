@@ -74,3 +74,10 @@ describe('process account labels', () => {
         expect(markup).not.toContain('10001');
     });
 });
+
+describe('process login probe', () => {
+    it('offers the 1.14-style 探测登录 action on every process card', () => {
+        const markup = renderProcess({});
+        expect(markup).toContain('探测登录');
+    });
+});

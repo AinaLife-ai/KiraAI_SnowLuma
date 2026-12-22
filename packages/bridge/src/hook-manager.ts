@@ -14,6 +14,7 @@ import {
 import { PipeWatcher } from './pipe-watcher';
 import { createProcessEnumerator, type ProcessEnumerator } from './process-enumerator';
 import { QqHookClient } from './qq-hook-client';
+import { probeQqLoginInfo, type QqPortLoginInfo } from './qq-login-probe';
 import {
     detectAccountLoginsForPids,
     watchAccountChangesForPids,
@@ -216,6 +217,12 @@ export class HookManager {
         await session.refresh();
         await this.refreshAccounts();
         return this.processInfo(session);
+    }
+
+    /** Probe a QQ process for its locally logged-in account (Ptlogin quick-login). */
+    async probeProcessLoginInfo(pid: number): Promise<QqPortLoginInfo | null> {
+        this.assertValidPid(pid);
+        return probeQqLoginInfo(pid);
     }
 
     dispose(): void {

@@ -96,6 +96,15 @@ export interface HookProcessAccount {
     nickname: string;
 }
 
+export interface ProbeLoginInfo {
+    port: number;
+    uin: string;
+    uid?: string;
+    nickName?: string;
+    /** 账号身份已识别（不代表协议会话已就绪）。 */
+    identityKnown: boolean;
+}
+
 export interface HookProcessInfo {
     pid: number;
     name: string;

@@ -1,10 +1,14 @@
 import { setVideoUploadConcurrency } from '@snowluma/protocol/highway/upload-settings';
 import { createLogger, runWithoutRequestContext } from '@snowluma/common/logger';
 import type { BridgeInterface, BridgeSessionSource } from '@snowluma/core/bridge-interface';
+import path from 'node:path';
 import { loadOneBotConfig, OneBotConfigValidationError } from './config';
 import { loadGlobalSettings } from './global-config';
 import { OneBotInstance } from './instance';
-import type { MessageStoreMigrationStatus } from './message-store-migration';
+import {
+    isMessageStoreMigrationComplete,
+    type MessageStoreMigrationStatus,
+} from './message-store-migration';
 import {
     createMessageStoreMigrationTask,
     estimateRemainingSeconds,
@@ -177,7 +181,13 @@ export class OneBotManager {
         );
 
         this.createDatabaseMigrationTask =
-            options.createDatabaseMigrationTask ?? createMessageStoreMigrationTask;
+            options.createDatabaseMigrationTask ??
+            ((uin) =>
+                createMessageStoreMigrationTask(uin, undefined, {
+                    // 已迁移完的账号登录时不再拉起 Worker（省掉一个 V8 isolate）
+                    isComplete: () =>
+                        isMessageStoreMigrationComplete(path.join('data', uin, 'messages.db')),
+                }));
         this.createInstance =
             options.createInstance ??
             ((uin, bridge, config, globalSettings) =>
