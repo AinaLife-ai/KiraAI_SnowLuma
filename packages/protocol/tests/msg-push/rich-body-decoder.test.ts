@@ -20,6 +20,7 @@ import type { MessageElement } from '../../src/events';
 import type { MessageBody } from '@snowluma/proto-defs/message';
 import type {
     Elem,
+    MentionExtra,
     MsgInfo,
     QFaceExtra,
     SrcMsgPbReserve,
@@ -1671,5 +1672,230 @@ describe('hasDecodableContent', () => {
         };
         expect(hasDecodableContent(body)).toBe(true);
         expect(decodeRichBody(body, false)).toEqual([]);
+    });
+});
+
+// KSL: reply + mention layout. QQ does not guarantee that `srcMsg` precedes the
+// reply's structural auto-mention / blank separator: some builds send
+// "[auto-mention][blank][srcMsg][real @][text]". The #127 strip only worked when
+// the reply came first, so in the reversed order the auto-mention survived as a
+// leading "@" (before the reply) and the separator blank leaked as an empty text
+// segment. These cases pin the order-independent behavior.
+describe('decodeRichBody / reply + mention layout (KSL)', () => {
+    const REPLIED_UIN = 3650952146;
+    const REPLIED_UID = 'u_w3000000006';
+
+    function mentionText(str: string, extra: Partial<MentionExtra>): Elem {
+        return { text: { str, pbReserve: protobuf_encode<MentionExtra>(extra) } };
+    }
+
+    function srcMsgElem(seq = 4242): Elem {
+        return {
+            srcMsg: { origSeqs: [seq], senderUin: BigInt(REPLIED_UIN) } as any,
+        };
+    }
+
+    function body(elems: Elem[]): MessageBody {
+        return { richText: { elems } };
+    }
+
+    it('auto-mention before srcMsg is still stripped (no phantom @)', () => {
+        const decoded = decodeRichBody(
+            body([
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                srcMsgElem(),
+                { text: { str: '11111?' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'text']);
+        expect(decoded[1]).toEqual({ type: 'text', text: '11111?' });
+    });
+
+    it('a real @ before srcMsg keeps its at element but reply stays first', () => {
+        const decoded = decodeRichBody(
+            body([
+                mentionText('@木工胶 ', { type: 2, uin: REPLIED_UIN, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                srcMsgElem(),
+                { text: { str: '11111?' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'at', 'text']);
+        expect(decoded[1]).toMatchObject({ type: 'at', targetUin: REPLIED_UIN });
+        expect(decoded[2]).toEqual({ type: 'text', text: '11111?' });
+        // no residual whitespace-only text segment ("空消息")
+        expect(decoded.some((element) => element.type === 'text' && !element.text.trim())).toBe(
+            false,
+        );
+    });
+
+    it('canonical order (srcMsg first) is unchanged after normalization', () => {
+        const decoded = decodeRichBody(
+            body([
+                srcMsgElem(),
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                mentionText('@木工胶 ', { type: 2, uin: REPLIED_UIN, uid: REPLIED_UID }),
+                { text: { str: '11111?' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'at', 'text']);
+        expect(decoded[1]).toMatchObject({ type: 'at', targetUin: REPLIED_UIN });
+    });
+
+    it('drops only the single separator blank; a second whitespace text is content', () => {
+        const decoded = decodeRichBody(
+            body([
+                srcMsgElem(),
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                { text: { str: '  ' } },
+                { text: { str: 'hello' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'text', 'text']);
+        expect(decoded[1]).toEqual({ type: 'text', text: '  ' });
+        expect(decoded[2]).toEqual({ type: 'text', text: 'hello' });
+    });
+
+    it('keeps a whitespace-only body the user typed right after the separator', () => {
+        const decoded = decodeRichBody(
+            body([
+                srcMsgElem(),
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                { text: { str: '   ' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'text']);
+        expect(decoded[1]).toEqual({ type: 'text', text: '   ' });
+    });
+
+    it('keeps leading spaces the user typed before their text', () => {
+        const decoded = decodeRichBody(
+            body([
+                srcMsgElem(),
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                { text: { str: '  你好' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'text']);
+        expect(decoded[1]).toEqual({ type: 'text', text: '  你好' });
+    });
+
+    it('keeps a whitespace-only body (newline) intact after a reply', () => {
+        const decoded = decodeRichBody(
+            body([
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                srcMsgElem(),
+                { text: { str: '\n' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'text']);
+        expect(decoded[1]).toEqual({ type: 'text', text: '\n' });
+    });
+
+    it('strips the auto-mention for a malformed srcMsg without origSeqs (old sawReply reach)', () => {
+        const decoded = decodeRichBody(
+            body([
+                { srcMsg: {} as any },
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                { text: { str: 'hello' } },
+            ]),
+            true,
+        );
+
+        // No reply element is produced (seq 0), but the structural mention and
+        // its separator are still dropped — same as the old sawReply behaviour.
+        expect(decoded.map((element) => element.type)).toEqual(['text']);
+        expect(decoded[0]).toEqual({ type: 'text', text: 'hello' });
+    });
+
+    it('round-trips a reversed reply+mention wire through protobuf encode/decode', () => {
+        const wire = protobuf_encode<MessageBody>({
+            richText: {
+                elems: [
+                    mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                    { text: { str: ' ' } },
+                    srcMsgElem(),
+                    mentionText('@木工胶 ', { type: 2, uin: REPLIED_UIN, uid: REPLIED_UID }),
+                    { text: { str: '11111?' } },
+                ] as any,
+            },
+        });
+        const decoded = decodeRichBody(protobuf_decode<MessageBody>(wire), true);
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'at', 'text']);
+        expect(decoded[1]).toMatchObject({ type: 'at', targetUin: REPLIED_UIN });
+        expect(decoded[2]).toEqual({ type: 'text', text: '11111?' });
+    });
+
+    it('ends the blank run on proton-materialized elems (text: null on srcMsg)', () => {
+        // Real decoded `Elem` objects carry every schema key (message fields
+        // default to null). A null `text` must count as "not a text element".
+        const srcMsgWithNullText = { ...srcMsgElem(), text: null } as unknown as Elem;
+        const decoded = decodeRichBody(
+            body([
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                srcMsgWithNullText,
+                { text: { str: '\n' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'text']);
+        expect(decoded[1]).toEqual({ type: 'text', text: '\n' });
+    });
+
+    it('keeps newline-only body after a reply even when a real @ follows it', () => {
+        const decoded = decodeRichBody(
+            body([
+                srcMsgElem(),
+                mentionText('@木工胶 ', { type: 2, uin: REPLIED_UIN, uid: REPLIED_UID }),
+                { text: { str: '\n\n' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'at', 'text']);
+        expect(decoded[2]).toEqual({ type: 'text', text: '\n\n' });
+    });
+
+    it('does not touch whitespace-only text when there is no reply', () => {
+        const decoded = decodeRichBody(body([{ text: { str: '\n' } }]), true);
+
+        expect(decoded).toEqual([{ type: 'text', text: '\n' }]);
+    });
+
+    it('messages without a reply are untouched (real @ and blank text survive)', () => {
+        const decoded = decodeRichBody(
+            body([
+                mentionText('@木工胶 ', { type: 2, uin: REPLIED_UIN, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                { text: { str: 'hi' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['at', 'text', 'text']);
     });
 });

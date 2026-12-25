@@ -698,14 +698,31 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
     // shape (#289); a sibling user-authored text has no such reserve and survives.
     let previousBigFace: QFaceExtra | null = null;
     // [#127] A QQ NT reply carries the replied sender as a structural auto-mention
-    // (MentionExtra.type=2, uin=0) right after srcMsg, followed by a blank
-    // separator text. Both are part of the reply wire shape, not user content —
-    // drop them so they aren't reported as a spurious @ + empty segment. A real
-    // user @ carries a non-zero MentionExtra.uin, so it's preserved.
-    let sawReply = false;
+    // (MentionExtra.type=2, uin=0) next to srcMsg, followed by a blank separator
+    // text. Both are part of the reply wire shape, not user content — drop them so
+    // they aren't reported as a spurious @ + empty segment. A real user @ carries a
+    // non-zero MentionExtra.uin, so it's preserved.
+    //
+    // The wire order is not stable: some QQ builds put that mention/blank prefix
+    // BEFORE srcMsg (e.g. "@someone" typed first, then the quote chip). Detecting
+    // the reply up front keeps the strip independent of where srcMsg lands —
+    // otherwise the auto-mention survives as a leading "@" and the separator blank
+    // leaks out as an empty text segment.
+    // Presence of `srcMsg` is the same condition the old `sawReply` flag used
+    // (set for every srcMsg element, even a malformed one without origSeqs), so
+    // the strip keeps its previous reach and only loses the ordering dependency.
+    const hasReply = elems.some((element) => Boolean((element as ElemDecoded).srcMsg));
     let dropNextBlankText = false;
 
     for (const elem of elems) {
+        // `dropNextBlankText` is a pending, single-shot "swallow the separator
+        // QQ inserts right after the reply's structural auto-mention". Any
+        // non-text element (the srcMsg itself, media, ...) voids it, so a
+        // whitespace-only body that happens to follow is kept as real content.
+        if (!elem.text) {
+            dropNextBlankText = false;
+        }
+
         const resultCountBeforeElement = result.length;
         const precedingBigFace = previousBigFace;
         const decodedBigFace = decodedBigFaces.get(elem);
@@ -789,8 +806,6 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
 
                 result.push(reply);
             }
-
-            sawReply = true;
         }
 
         // Text (with possible @ detection)
@@ -813,13 +828,16 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
                 const hasMention = mention && (mention.type === 1 || mention.type === 2);
 
                 // [#127] drop the reply's structural auto-mention (type=2, uin=0) and the
-                // blank separator text right after it; keep real @s (non-zero uin).
-                if (sawReply && mention && mention.type === 2 && (mention.uin ?? 0) === 0) {
+                // blank separator text next to it; keep real @s (non-zero uin).
+                if (hasReply && mention && mention.type === 2 && (mention.uin ?? 0) === 0) {
                     dropNextBlankText = true;
                     continue;
                 }
 
                 if (dropNextBlankText) {
+                    // Single-shot: only the ONE separator element QQ inserts right after
+                    // the auto-mention is structural. A second whitespace-only text (or a
+                    // whitespace-only body the user typed) is content and survives.
                     dropNextBlankText = false;
 
                     if (!hasMention && (t.str ?? '').trim() === '') {
@@ -1271,7 +1289,36 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
         }
     }
 
-    return dropLegacyImageSiblings(result);
+    return normalizeReplyLayout(dropLegacyImageSiblings(result));
+}
+
+/**
+ * QQ always renders the quoted-message chip before the rest of the bubble, but
+ * the wire order of `srcMsg` is not stable (see `hasReply` above). Re-anchor the
+ * reply element at the front so consumers see `[reply, at, text]` regardless of
+ * which order the client encoded.
+ *
+ * Only the blank separator that sits *directly in front of* a misplaced reply is
+ * structural and removed here. Whitespace-only text anywhere else is user content
+ * (a body that is just a newline, an indented line, ...) and must survive — never
+ * blanket-trim text elements for having a reply.
+ */
+function normalizeReplyLayout(elements: MessageElement[]): MessageElement[] {
+    const replyIndex = elements.findIndex((element) => element.type === 'reply');
+
+    if (replyIndex < 0) {
+        return elements;
+    }
+
+    const before = elements.slice(0, replyIndex);
+    const after = elements.slice(replyIndex + 1);
+    const preceding = before[before.length - 1];
+
+    if (preceding && preceding.type === 'text' && (preceding.text ?? '').trim() === '') {
+        before.pop();
+    }
+
+    return [elements[replyIndex], ...before, ...after];
 }
 
 function hasUsableImageIdentity(element: MessageElement): boolean {
