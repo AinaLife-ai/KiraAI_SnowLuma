@@ -9,7 +9,7 @@ export const APP_VERSION = manifest.version;
  * base version did not change. Release tags combine both:
  * `v<APP_VERSION>-ksl.<KSL_VERSION>` (e.g. `v2.4.2-ksl.1`).
  */
-export const KSL_VERSION = 5;
+export const KSL_VERSION = 6;
 
 /** GitHub repository (`owner/name`) that publishes KSL releases. */
 export const KSL_REPO = 'znq19/KiraAI_SnowLuma';

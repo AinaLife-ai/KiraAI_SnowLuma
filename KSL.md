@@ -58,6 +58,24 @@ KSL 2.4.2 已内置 **NapCat 兼容的分块流式上传** `upload_file_stream`�
   起改为**分片解码直写磁盘**（降低峰值内存）；WS 单连接事件背压阈值由 16 MiB 提升到 64 MiB
   （环境变量 `SNOWLUMA_WS_MAX_BUFFERED_BYTES` 可调），避免正常大数据突发误杀连接。
 
+## ksl.6（基于上游 v2.4.2）
+
+**修复「引用回复 + @某人」时用户真实 @ 被误剥（ksl.5 引入的回归）**
+
+- 现象：引用回复时同时 @ 别人（如 `@bot 这是啥`），OneBot 消息里那个 @ 不见了
+  （`[回复 [小岸]: [图片]] 这是啥`，@ 丢失）。
+- 根因：QQ NT 给**用户真实 @** 的编码同样是 `MentionExtra.type=2, uin=0`（目标 uin 放在
+  `attr6Buf` 字节 7..10，以及 `uid`；NapCat 的 `PacketMsgAtElement` 也是这么读的）。
+  ksl.5 把「回复的自动 @ 剥离」改成不看顺序后，条件只剩 `type=2 && uin===0`，
+  于是**在 `srcMsg` 之前出现的真实 @ 也被当成结构性自动 @ 剥掉了**（2.4.2 只在见过
+  `srcMsg` 之后才剥，所以那时前序的真实 @ 侥幸保留）。
+- 修复（`packages/protocol/src/msg-push/rich-body-decoder.ts`）：预扫 `srcMsg` 时一并取
+  `SrcMsg.senderUin`（被回复者），只有当这条 `type=2/uin=0` mention 的**目标 uin
+  （attr6Buf）等于被回复者**时，才认作回复的结构性自动 @ 并剥离；目标不同（例如 `@bot`）
+  一律保留为真实 `at`。目标或 senderUin 未知时退回旧判据（与 2.4.2 行为一致）。
+- 新增 4 条回归测试：真实 @（type=2, uin=0, attr6Buf=他人）在 `srcMsg` 之后 / 之前都保留；
+  attr6Buf 指向被回复者时仍剥离；非零 `MentionExtra.uin`（SnowLuma 发送形状）保留。
+
 ## ksl.5（基于上游 v2.4.2）
 
 **修复「引用回复 + @某人」时 OneBot 消息段错序（`@` 跑到 `reply` 前面）并多出一个空文本段。**

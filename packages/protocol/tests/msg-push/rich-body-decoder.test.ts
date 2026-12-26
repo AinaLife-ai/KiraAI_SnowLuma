@@ -1685,8 +1685,23 @@ describe('decodeRichBody / reply + mention layout (KSL)', () => {
     const REPLIED_UIN = 3650952146;
     const REPLIED_UID = 'u_w3000000006';
 
-    function mentionText(str: string, extra: Partial<MentionExtra>): Elem {
-        return { text: { str, pbReserve: protobuf_encode<MentionExtra>(extra) } };
+    function mentionText(str: string, extra: Partial<MentionExtra>, attr6Uin?: number): Elem {
+        const text: Record<string, unknown> = {
+            str,
+            pbReserve: protobuf_encode<MentionExtra>(extra),
+        };
+
+        if (attr6Uin) {
+            // QQ NT carries the @ target's uin in attr6Buf bytes 7..10 (big endian).
+            const buf = new Uint8Array(13);
+            buf[7] = (attr6Uin >>> 24) & 0xff;
+            buf[8] = (attr6Uin >>> 16) & 0xff;
+            buf[9] = (attr6Uin >>> 8) & 0xff;
+            buf[10] = attr6Uin & 0xff;
+            text.attr6Buf = buf;
+        }
+
+        return { text } as unknown as Elem;
     }
 
     function srcMsgElem(seq = 4242): Elem {
@@ -1897,5 +1912,76 @@ describe('decodeRichBody / reply + mention layout (KSL)', () => {
         );
 
         expect(decoded.map((element) => element.type)).toEqual(['at', 'text', 'text']);
+    });
+
+    // QQ NT encodes a REAL @ (typed by the user) as MentionExtra.type=2 with
+    // uin=0 as well — the target uin lives in attr6Buf (NapCat reads it the same
+    // way). Only the mention that targets the replied sender is the structural
+    // auto-mention; an @ to anyone else must survive.
+    const BOT_UIN = 2080000001;
+    const BOT_UID = 'u_bot0000001';
+
+    it('keeps a real @ to someone else (type=2, uin=0, attr6Buf target) after the reply', () => {
+        const decoded = decodeRichBody(
+            body([
+                srcMsgElem(),
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }, REPLIED_UIN),
+                { text: { str: ' ' } },
+                mentionText('@bot ', { type: 2, uin: 0, uid: BOT_UID }, BOT_UIN),
+                { text: { str: '这是啥' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'at', 'text']);
+        expect(decoded[1]).toMatchObject({ type: 'at', targetUin: BOT_UIN, uid: BOT_UID });
+        expect(decoded[2]).toEqual({ type: 'text', text: '这是啥' });
+    });
+
+    it('keeps a real @ to someone else even when it comes before srcMsg', () => {
+        const decoded = decodeRichBody(
+            body([
+                mentionText('@bot ', { type: 2, uin: 0, uid: BOT_UID }, BOT_UIN),
+                { text: { str: ' ' } },
+                srcMsgElem(),
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }, REPLIED_UIN),
+                { text: { str: ' ' } },
+                { text: { str: '这是啥' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'at', 'text']);
+        expect(decoded[1]).toMatchObject({ type: 'at', targetUin: BOT_UIN });
+        expect(decoded[2]).toEqual({ type: 'text', text: '这是啥' });
+    });
+
+    it('still strips the auto-mention when its attr6Buf target is the replied sender', () => {
+        const decoded = decodeRichBody(
+            body([
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }, REPLIED_UIN),
+                { text: { str: ' ' } },
+                srcMsgElem(),
+                { text: { str: '11111?' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'text']);
+        expect(decoded[1]).toEqual({ type: 'text', text: '11111?' });
+    });
+
+    it('keeps a real @ encoded with a non-zero MentionExtra.uin (SnowLuma send shape)', () => {
+        const decoded = decodeRichBody(
+            body([
+                srcMsgElem(),
+                mentionText('@bot ', { type: 2, uin: BOT_UIN, uid: BOT_UID }),
+                { text: { str: 'hi' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'at', 'text']);
+        expect(decoded[1]).toMatchObject({ type: 'at', targetUin: BOT_UIN });
     });
 });

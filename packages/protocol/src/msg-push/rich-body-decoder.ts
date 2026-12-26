@@ -711,7 +711,25 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
     // Presence of `srcMsg` is the same condition the old `sawReply` flag used
     // (set for every srcMsg element, even a malformed one without origSeqs), so
     // the strip keeps its previous reach and only loses the ordering dependency.
-    const hasReply = elems.some((element) => Boolean((element as ElemDecoded).srcMsg));
+    // `replySenderUin` (SrcMsg.senderUin) lets us tell the reply's structural
+    // auto-mention apart from a real @ the user typed: QQ NT encodes real @s as
+    // MentionExtra.type=2 with uin=0 too (the target uin lives in attr6Buf / uid,
+    // see NapCat's PacketMsgAtElement), so "type=2 && uin=0" alone is not enough.
+    let hasReply = false;
+    let replySenderUin = 0;
+
+    for (const element of elems) {
+        const src = (element as ElemDecoded).srcMsg;
+
+        if (src) {
+            hasReply = true;
+
+            if (!replySenderUin && src.senderUin) {
+                replySenderUin = Number(src.senderUin) || 0;
+            }
+        }
+    }
+
     let dropNextBlankText = false;
 
     for (const elem of elems) {
@@ -825,11 +843,30 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
                 }
 
                 const hasAttr6 = t.attr6Buf && t.attr6Buf.length > 11;
+                const attr6Uin = hasAttr6
+                    ? ((t.attr6Buf![7] << 24) |
+                          (t.attr6Buf![8] << 16) |
+                          (t.attr6Buf![9] << 8) |
+                          t.attr6Buf![10]) >>>
+                      0
+                    : 0;
                 const hasMention = mention && (mention.type === 1 || mention.type === 2);
 
-                // [#127] drop the reply's structural auto-mention (type=2, uin=0) and the
-                // blank separator text next to it; keep real @s (non-zero uin).
-                if (hasReply && mention && mention.type === 2 && (mention.uin ?? 0) === 0) {
+                // [#127] drop the reply's structural auto-mention and the blank
+                // separator text next to it; keep real @s.
+                // A real @ typed in QQ NT is also MentionExtra.type=2 with uin=0 —
+                // its target uin rides in attr6Buf (and uid). When both the mention
+                // target and the replied sender are known, only the mention that
+                // targets the replied sender is the structural auto-mention; an @
+                // to anyone else (e.g. "@bot") is user content and survives.
+                const isReplyAutoMention =
+                    hasReply &&
+                    mention &&
+                    mention.type === 2 &&
+                    (mention.uin ?? 0) === 0 &&
+                    (replySenderUin <= 0 || attr6Uin === 0 || attr6Uin === replySenderUin);
+
+                if (isReplyAutoMention) {
                     dropNextBlankText = true;
                     continue;
                 }
@@ -849,9 +886,7 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
                     const me: MessageElement = { type: 'at', targetUin: 0, text: t.str ?? '' };
 
                     if (hasAttr6) {
-                        const buf = t.attr6Buf!;
-                        me.targetUin =
-                            ((buf[7] << 24) | (buf[8] << 16) | (buf[9] << 8) | buf[10]) >>> 0;
+                        me.targetUin = attr6Uin;
                     }
 
                     if (hasMention && mention) {
