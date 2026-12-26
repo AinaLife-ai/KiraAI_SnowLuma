@@ -1971,6 +1971,26 @@ describe('decodeRichBody / reply + mention layout (KSL)', () => {
         expect(decoded[1]).toEqual({ type: 'text', text: '11111?' });
     });
 
+    it('strips at most one auto-mention per reply; a second uin=0 @ is a real @', () => {
+        // No attr6Buf on either mention (so the target check cannot run): the
+        // first one is the reply's structural auto-mention, the second one can
+        // only be a real @ the user typed.
+        const decoded = decodeRichBody(
+            body([
+                mentionText('@木工胶 ', { type: 2, uin: 0, uid: REPLIED_UID }),
+                { text: { str: ' ' } },
+                srcMsgElem(),
+                mentionText('@bot ', { type: 2, uin: 0, uid: BOT_UID }),
+                { text: { str: '这是啥' } },
+            ]),
+            true,
+        );
+
+        expect(decoded.map((element) => element.type)).toEqual(['reply', 'at', 'text']);
+        expect(decoded[1]).toMatchObject({ type: 'at', uid: BOT_UID });
+        expect(decoded[2]).toEqual({ type: 'text', text: '这是啥' });
+    });
+
     it('keeps a real @ encoded with a non-zero MentionExtra.uin (SnowLuma send shape)', () => {
         const decoded = decodeRichBody(
             body([

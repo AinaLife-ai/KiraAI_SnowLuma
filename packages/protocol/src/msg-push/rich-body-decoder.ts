@@ -731,6 +731,9 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
     }
 
     let dropNextBlankText = false;
+    // QQ adds at most ONE structural auto-mention per reply. Once it has been
+    // dropped, any further type=2/uin=0 mention is a real @ the user typed.
+    let replyAutoMentionStripped = false;
 
     for (const elem of elems) {
         // `dropNextBlankText` is a pending, single-shot "swallow the separator
@@ -861,12 +864,14 @@ function convertElements(elems: ElemDecoded[], isGroup: boolean): MessageElement
                 // to anyone else (e.g. "@bot") is user content and survives.
                 const isReplyAutoMention =
                     hasReply &&
+                    !replyAutoMentionStripped &&
                     mention &&
                     mention.type === 2 &&
                     (mention.uin ?? 0) === 0 &&
                     (replySenderUin <= 0 || attr6Uin === 0 || attr6Uin === replySenderUin);
 
                 if (isReplyAutoMention) {
+                    replyAutoMentionStripped = true;
                     dropNextBlankText = true;
                     continue;
                 }

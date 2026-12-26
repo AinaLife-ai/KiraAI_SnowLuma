@@ -73,8 +73,11 @@ KSL 2.4.2 已内置 **NapCat 兼容的分块流式上传** `upload_file_stream`�
   `SrcMsg.senderUin`（被回复者），只有当这条 `type=2/uin=0` mention 的**目标 uin
   （attr6Buf）等于被回复者**时，才认作回复的结构性自动 @ 并剥离；目标不同（例如 `@bot`）
   一律保留为真实 `at`。目标或 senderUin 未知时退回旧判据（与 2.4.2 行为一致）。
-- 新增 4 条回归测试：真实 @（type=2, uin=0, attr6Buf=他人）在 `srcMsg` 之后 / 之前都保留；
-  attr6Buf 指向被回复者时仍剥离；非零 `MentionExtra.uin`（SnowLuma 发送形状）保留。
+- 补充：**每条回复最多只剥一个**结构性自动 @（QQ 本来也只加一个）；剥过之后再来
+  `type=2/uin=0` 的 mention 一律视为用户真实 @ 保留（即使没有 attr6Buf 可比对）。
+- 新增 5 条回归测试：真实 @（type=2, uin=0, attr6Buf=他人）在 `srcMsg` 之后 / 之前都保留；
+  attr6Buf 指向被回复者时仍剥离；非零 `MentionExtra.uin`（SnowLuma 发送形状）保留；
+  每条回复只剥一个自动 @。
 
 ## ksl.5（基于上游 v2.4.2）
 
